@@ -27,6 +27,14 @@ if (argv[0] === "models") {
     process.stderr.write("Fetching available models...\nError: Please sign in to view available models. Launch the CLI without arguments to sign in.\n");
     process.exit(1);
   }
+  if (mode === "throttled") {
+    process.stderr.write("Fetching available models...\nError: HARD_THROTTLE (429 RESOURCE_EXHAUSTED)\n");
+    process.exit(1);
+  }
+  if (mode === "models-fail") {
+    process.stderr.write("Fetching available models...\nError: temporary backend failure\n");
+    process.exit(1);
+  }
   process.stderr.write("Fetching available models...\n");
   process.stdout.write(process.env.FAKE_AGY_MODELS ?? "gemini-4-neon-high Gemini 4 Neon (High)\ngemini-4-neon-low Gemini 4 Neon (Low)\ngemini-3.8-flash-medium Gemini 3.8 Flash (Medium)\n");
   process.exit(0);

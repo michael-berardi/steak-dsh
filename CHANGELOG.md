@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.20.1 - 2026-11-30
+
+- **Stop `agy models` probe storms (`agy/probe-cache.js`, `agy/cli.js`, `agy/errors.js`).** `listAgyModels` now merges concurrent callers (single-flight), caches failures with exponential backoff (60 s to 30 min, with a 15 min floor on `HARD_THROTTLE` / `RESOURCE_EXHAUSTED` / `429` / rate-limit output), shares a private `0600` cross-process cache (`$XDG_CACHE_HOME/steak-dsh/agy-models-cache.json`, 10 min positive TTL, 30 s hard cross-process floor with expiring `O_EXCL` lock, URL scrubbing), and always runs `agy models` from `os.homedir()` instead of `process.cwd()`. Documented in `PRIVACY.md` with unit tests in `test/agy-probe-cache.test.js`.
+
 ## 0.20.0 - 2026-11-26
 
 - **Update notice and `steak-dsh update`.** `chat` and `tui` on a terminal check once a day, in the background, for a newer stable release: one anonymous GET of the public GitHub release record. They print a two-line notice on stderr after the session. `run`, piped output, CI, agent hosts and `STEAK_DSH_NO_UPDATE_CHECK=1` (or `updates.checkAutomatically: false`) never check.

@@ -50,13 +50,13 @@ To remove it, delete the install directory, its command shims and `~/.cache/stea
 Already have Node and a supported dsh? Install only the launcher:
 
 ```sh
-npm i -g github:michael-berardi/steak-dsh#v0.20.0
+npm i -g github:michael-berardi/steak-dsh#v0.20.1
 ```
 
 Or add only the plugin to a profile:
 
 ```sh
-dsh plugin --profile headless add github:michael-berardi/steak-dsh#v0.20.0
+dsh plugin --profile headless add github:michael-berardi/steak-dsh#v0.20.1
 ```
 
 ### From source

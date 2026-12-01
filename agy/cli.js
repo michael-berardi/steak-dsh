@@ -6,9 +6,11 @@
 import { spawn } from "node:child_process";
 import { constants as fsConstants } from "node:fs";
 import { access } from "node:fs/promises";
+import { homedir } from "node:os";
 import { delimiter, isAbsolute, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { AgyError, CODES, cleanAgyText, INSTALL_COMMAND, MISSING_MESSAGE, SIGN_IN_HINT } from "./errors.js";
+import { sharedModelsProbe, THROTTLED } from "./probe-cache.js";
 
 /** Bounded stop: SIGINT first, then SIGTERM, then SIGKILL, each to the whole process group. */
 export const STOP_STEPS_MS = Object.freeze({ interrupt: 3_000, terminate: 2_000 });
@@ -116,11 +118,11 @@ function reap(child) {
 /** The one stream-json line agy reads from stdin for a prompt. */
 export const promptLine = (prompt) => `${JSON.stringify({ event: "user", message: { content: prompt } })}\n`;
 
-/** Run `agy <args>` to the end and capture it (used for `agy models`). */
+/** Run `agy <args>` to the end and capture it (used for `agy models`). Always runs in homedir(), never process.cwd(). */
 async function capture(env, args, { signal, timeoutMs = 30_000 } = {}) {
   const command = await resolveAgy(env);
   signal?.throwIfAborted();
-  const child = spawnAgy(command, args, { cwd: undefined, env });
+  const child = spawnAgy(command, args, { cwd: homedir(), env });
   child.stdin.on("error", () => {});
   child.stdin.end();
   let stdout = "";
@@ -160,23 +162,40 @@ export function parseModelLine(line) {
   return { id: match[1], name: match[2] };
 }
 
-/** The plan's models from `agy models`. A signed-out or failing agy is a named error carrying agy's own words. */
+/** The plan's models from `agy models`, backed by the shared cross-process probe cache and floor. */
 export async function listAgyModels(env = process.env, options = {}) {
-  const { code, stdout, stderr } = await capture(env, ["models"], options);
-  const said = `${stderr}\n${stdout}`.split("\n").map((l) => l.trim()).filter((l) => l && !/^fetching available models/i.test(l));
-  if (code !== 0) {
-    const line = said.find((l) => /^error:/i.test(l)) ?? said.at(-1) ?? `exited ${code}`;
-    if (AUTH_TEXT.test(line)) throw notSignedIn(line.replace(/^error:\s*/i, ""));
-    throw new AgyError(`agy models failed (exit ${code}): ${cleanAgyText(line.replace(/^error:\s*/i, ""))}`, CODES.FAILED);
-  }
-  const rows = [];
-  const seen = new Set();
-  for (const line of stdout.split("\n")) {
-    const row = parseModelLine(line);
-    if (row && !seen.has(row.id)) { seen.add(row.id); rows.push(row); }
-  }
-  if (rows.length === 0) throw new AgyError("agy models listed no models for this account (the plan offers none, or the output was not `<slug> <name>` rows)", CODES.FAILED);
-  return rows;
+  const command = await resolveAgy(env);
+  const { models } = await sharedModelsProbe(
+    command,
+    async () => {
+      const { code, stdout, stderr } = await capture(env, ["models"], { timeoutMs: options.timeoutMs });
+      const combined = `${stderr}\n${stdout}`;
+      const said = combined.split("\n").map((l) => l.trim()).filter((l) => l && !/^fetching available models/i.test(l));
+      if (code !== 0) {
+        const line = said.find((l) => /^error:/i.test(l)) ?? said.at(-1) ?? `exited ${code}`;
+        const throttled = THROTTLED.test(combined);
+        if (throttled) {
+          return { ok: false, throttled: true, error: new AgyError(`agy models throttled (exit ${code}): ${cleanAgyText(line.replace(/^error:\s*/i, ""))}`, CODES.THROTTLED) };
+        }
+        if (AUTH_TEXT.test(line)) {
+          return { ok: false, throttled: false, error: notSignedIn(line.replace(/^error:\s*/i, "")) };
+        }
+        return { ok: false, throttled: false, error: new AgyError(`agy models failed (exit ${code}): ${cleanAgyText(line.replace(/^error:\s*/i, ""))}`, CODES.FAILED) };
+      }
+      const rows = [];
+      const seen = new Set();
+      for (const line of stdout.split("\n")) {
+        const row = parseModelLine(line);
+        if (row && !seen.has(row.id)) { seen.add(row.id); rows.push(row); }
+      }
+      if (rows.length === 0) {
+        return { ok: false, throttled: false, error: new AgyError("agy models listed no models for this account (the plan offers none, or the output was not `<slug> <name>` rows)", CODES.FAILED) };
+      }
+      return { ok: true, models: rows };
+    },
+    { env, signal: options.signal, force: options.force },
+  );
+  return models;
 }
 
 /** Installed? signed in? For `steak-dsh doctor`. Never throws. */
