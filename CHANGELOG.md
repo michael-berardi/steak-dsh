@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Latest-only `ctrl+o` expand/collapse hint in TUI transcript (`lib/tui/transcript.js`, `docs/terminal.md`).** Only the latest truncated tool result shows `... (N more lines, ctrl+o to expand)` (and `ctrl+o to collapse` when expanded); older truncated tool results show `... (N more lines)` without repeating the key hint.
+
 ## 0.21.0 - 2026-12-02
 
 - **Calm monochrome-first TUI theming (`steak`, `steak-oled`, `steak-light`) matching Steak Pi (`lib/tui/theme.js`, `band.js`, `editor.js`, `markdown.js`, `state.js`, `transcript.js`, `prompt.js`, `app.js`, `index.js`):**

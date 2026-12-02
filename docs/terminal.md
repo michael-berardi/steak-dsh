@@ -78,7 +78,7 @@ with `--base-url`, shows no cost. States: `● ready`, `◆ thinking`, `◆ resp
 
 Keys: Enter sends; Ctrl-J, Alt-Enter or a trailing `\` then Enter adds a line; Up/Down browse history at the edges;
 Ctrl-A/E/B/F, Alt-B/F, Ctrl-W, Ctrl-U, Ctrl-K, Ctrl-Y edit; holding Backspace for 1.5 s clears the input;
-PageUp/PageDown scroll; Ctrl-O expands tool output; Ctrl-T shows or hides thinking; Esc interrupts the turn; Ctrl-C
+PageUp/PageDown scroll; Ctrl-O expands or collapses truncated tool output (only the latest truncated tool result shows the `ctrl+o` hint); Ctrl-T shows or hides thinking; Esc interrupts the turn; Ctrl-C
 interrupts, then clears the editor, then quits; Ctrl-D quits on an empty editor. Pasted text (bracketed paste) is
 inserted as typed text and never sent or interpreted. `/new`, `/resume <id>`, `/model <provider>/<model-id>`, `/theme <steak|steak-oled|steak-light>` and `/exit` are local; any other
 `/command` goes to the harness (for example `/compact`, `/permission <preset>`). `/model <provider>/<model-id>` rewrites the overlay,

@@ -179,6 +179,31 @@ test("transcript: completed tool headers and error lines render in muted gray, c
   assert.ok(!lines[errorIdx + 1].includes(t.error("ENOENT: no such file")), "completed error detail text is not red");
 });
 
+test("transcript: ctrl+o expand/collapse hint appears only on the latest truncated tool result", () => {
+  const makeLines = (n, prefix) => Array.from({ length: n }, (_, i) => `${prefix} ${i + 1}`).join("\n");
+  const baseState = {
+    ...initialState({ cwd: "/repo" }),
+    blocks: [
+      { kind: "tool", name: "read", args: { path: "/repo/first.js" }, status: "success", result: makeLines(15, "first") },
+      { kind: "tool", name: "read", args: { path: "/repo/second.js" }, status: "success", result: makeLines(14, "second") },
+      { kind: "tool", name: "bash", args: { command: "echo hi" }, status: "success", result: "hi" },
+    ],
+  };
+
+  const collapsed = renderTranscript(baseState, 80, plain).map((l) => l.trim());
+  assert.ok(collapsed.includes("... (5 more lines)"), "older truncated tool result keeps the line count without the ctrl+o hint");
+  assert.ok(!collapsed.includes("... (5 more lines, ctrl+o to expand)"), "older truncated tool result must not carry the ctrl+o hint");
+  assert.ok(collapsed.includes("... (4 more lines, ctrl+o to expand)"), "latest truncated tool result carries the ctrl+o expand hint");
+  assert.equal(collapsed.filter((l) => l.includes("ctrl+o")).length, 1, "at most one ctrl+o hint appears in the transcript");
+
+  const expanded = renderTranscript({ ...baseState, expandTools: true }, 80, plain).map((l) => l.trim());
+  assert.ok(expanded.includes("first 15") && expanded.includes("second 14"), "expanded mode shows all lines of all tool results");
+  assert.ok(!expanded.some((l) => l.includes("more line")), "expanded mode omits truncation tails");
+  assert.equal(expanded.filter((l) => l === "ctrl+o to collapse").length, 1, "expanded mode shows ctrl+o to collapse only on the latest truncatable tool result");
+  const secondIdx = expanded.indexOf("second 14");
+  assert.equal(expanded[secondIdx + 1], "ctrl+o to collapse", "collapse hint sits at the bottom of the latest truncatable tool result");
+});
+
 test("NO_COLOR and a non-TTY output select the plain theme: no escape sequence is ever produced", () => {
   const tty = { isTTY: true };
   assert.equal(detectColorMode({ NO_COLOR: "1" }, tty), "none");
