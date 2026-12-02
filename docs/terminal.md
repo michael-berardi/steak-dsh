@@ -80,9 +80,10 @@ Keys: Enter sends; Ctrl-J, Alt-Enter or a trailing `\` then Enter adds a line; U
 Ctrl-A/E/B/F, Alt-B/F, Ctrl-W, Ctrl-U, Ctrl-K, Ctrl-Y edit; holding Backspace for 1.5 s clears the input;
 PageUp/PageDown scroll; Ctrl-O expands tool output; Ctrl-T shows or hides thinking; Esc interrupts the turn; Ctrl-C
 interrupts, then clears the editor, then quits; Ctrl-D quits on an empty editor. Pasted text (bracketed paste) is
-inserted as typed text and never sent or interpreted. `/new`, `/resume <id>`, `/model <provider>/<model-id>` and `/exit` are local; any other
+inserted as typed text and never sent or interpreted. `/new`, `/resume <id>`, `/model <provider>/<model-id>`, `/theme <steak|steak-oled|steak-light>` and `/exit` are local; any other
 `/command` goes to the harness (for example `/compact`, `/permission <preset>`). `/model <provider>/<model-id>` rewrites the overlay,
 cleanly restarts the SDK child on the new model, and calls `session/resume` on the same session id so your conversation continues in place.
+Set `STEAK_DSH_THEME` to `steak` (default dark), `steak-oled`, `steak-light`, or `off` to pick a palette at launch; all three match Steak Pi's monochrome-first palettes with Steak Red composer accents and green ready status.
 
 `--permission` is applied with
 `/permission <preset>` before the first prompt of every session and again after every restart and `/resume`. A

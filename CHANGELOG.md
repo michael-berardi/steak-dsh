@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.21.0 - 2026-12-02
+
+- **Calm monochrome-first TUI theming (`steak`, `steak-oled`, `steak-light`) matching Steak Pi (`lib/tui/theme.js`, `band.js`, `editor.js`, `markdown.js`, `state.js`, `transcript.js`, `prompt.js`, `app.js`, `index.js`):**
+  - 100% explicit hex tokens (zero xterm-256 indices), every text token >= 4.5:1 WCAG AA across all three palettes; neutral headings, links, bullets, tool titles, and hairline borders; desaturated slate-blue inline code.
+  - Signature Steak Red composer accent on the prompt gutter (`╰─ `), brand mark, and low-usage context progress bar (`━` below 70%, amber ≥70%, red ≥90%) while numeric context text stays calm `muted`; `● ready` / `● new session` renders in green (`success`).
+  - Completed tool headers (`name` + `args`) and completed tool error detail lines render in `muted` gray, keeping only the `✓` (green) and `!` (red) glyphs colored; pending tools keep `◆` + bold `toolTitle`.
+  - Select themes at launch via `STEAK_DSH_THEME=steak|steak-oled|steak-light|off` (or aliases `dark|oled|light`, failing closed with a named error on unknown values) or switch live in-session with `/theme <name>`.
+- Tests: expanded `test/tui-units.test.js`, `test/tui-app.test.js`, and refreshed `test/golden/tui/full-turn.80.ansi.txt`.
+
 ## 0.20.1 - 2026-11-30
 
 - **Stop `agy models` probe storms (`agy/probe-cache.js`, `agy/cli.js`, `agy/errors.js`).** `listAgyModels` now merges concurrent callers (single-flight), caches failures with exponential backoff (60 s to 30 min, with a 15 min floor on `HARD_THROTTLE` / `RESOURCE_EXHAUSTED` / `429` / rate-limit output), shares a private `0600` cross-process cache (`$XDG_CACHE_HOME/steak-dsh/agy-models-cache.json`, 10 min positive TTL, 30 s hard cross-process floor with expiring `O_EXCL` lock, URL scrubbing), and always runs `agy models` from `os.homedir()` instead of `process.cwd()`. Documented in `PRIVACY.md` with unit tests in `test/agy-probe-cache.test.js`.

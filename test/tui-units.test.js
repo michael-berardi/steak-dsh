@@ -8,7 +8,7 @@ import { renderBand } from "../lib/tui/band.js";
 import { diffLines, enrichMeta, locateHunks, renderHunk, wordDiff } from "../lib/tui/diff.js";
 import { JsonRpcClient } from "../lib/tui/rpc.js";
 import { initialState, reduce, statusPresentation } from "../lib/tui/state.js";
-import { createTheme, detectColorMode, rgbTo256 } from "../lib/tui/theme.js";
+import { createTheme, detectColorMode, resolvePalette, rgbTo256, STEAK_DARK, STEAK_LIGHT, STEAK_OLED } from "../lib/tui/theme.js";
 import { displayPath, renderTranscript } from "../lib/tui/transcript.js";
 import { clipAnsi, fitLine, fitSides, formatTokens, graphemeWidth, stripAnsi, truncatePlain, visibleWidth, wrapPlain } from "../lib/tui/width.js";
 import { PassThrough } from "node:stream";
@@ -52,16 +52,131 @@ test("width: fitSides keeps both sides when they fit and drops the right one fir
 
 // ---- theme / NO_COLOR --------------------------------------------------------------------------------------
 
-test("theme: Steak dark tokens resolve to the documented values", () => {
+test("theme: Steak dark tokens resolve to the Steak Pi calm monochrome-first palette", () => {
   const t = createTheme({ mode: "truecolor" });
-  assert.equal(t.accent("x"), "\x1b[38;2;230;57;70mx\x1b[39m", "steakRed #e63946");
-  assert.equal(t.success("x"), "\x1b[38;2;42;157;92mx\x1b[39m", "stem #2a9d5c");
-  assert.equal(t.warning("x"), "\x1b[38;2;244;201;93mx\x1b[39m", "jackpot #f4c95d");
-  assert.equal(t.error("x"), "\x1b[38;2;176;42;55mx\x1b[39m", "steakDeep #b02a37");
-  assert.equal(t.muted("x"), "\x1b[38;5;245mx\x1b[39m");
-  assert.equal(t.dim("x"), "\x1b[38;5;240mx\x1b[39m");
+  assert.equal(t.accent("x"), "\x1b[38;2;232;100;109mx\x1b[39m", "Steak Red #e8646d");
+  assert.equal(t.success("x"), "\x1b[38;2;134;188;149mx\x1b[39m", "success #86bc95");
+  assert.equal(t.warning("x"), "\x1b[38;2;214;182;108mx\x1b[39m", "warning #d6b66c");
+  assert.equal(t.error("x"), "\x1b[38;2;236;122;127mx\x1b[39m", "error #ec7a7f");
+  assert.equal(t.text("x"), "\x1b[38;2;215;217;221mx\x1b[39m", "ink #d7d9dd");
+  assert.equal(t.muted("x"), "\x1b[38;2;162;167;175mx\x1b[39m", "muted #a2a7af");
+  assert.equal(t.dim("x"), "\x1b[38;2;134;140;149mx\x1b[39m", "dim #868c95");
+  assert.equal(t.border("x"), "\x1b[38;2;62;67;77mx\x1b[39m", "line #3e434d");
+  assert.equal(t.fg("mdHeading", "x"), "\x1b[38;2;236;238;241mx\x1b[39m", "heading #eceef1");
+  assert.equal(t.fg("mdCode", "x"), "\x1b[38;2;158;184;214mx\x1b[39m", "slate-blue code #9eb8d6");
+  assert.equal(t.fg("toolTitle", "x"), "\x1b[38;2;215;217;221mx\x1b[39m", "neutral toolTitle #d7d9dd");
   assert.equal(t.bg("toolPendingBg", "x"), "\x1b[48;2;29;32;38mx\x1b[49m", "surfaceRaised #1d2026");
-  assert.equal(createTheme({ mode: "256" }).accent("x"), `\x1b[38;5;${rgbTo256([230, 57, 70])}mx\x1b[39m`);
+  assert.equal(createTheme({ mode: "256" }).accent("x"), `\x1b[38;5;${rgbTo256([232, 100, 109])}mx\x1b[39m`);
+});
+
+test("theme: all three palettes use explicit hex tokens, neutral structure, clear hierarchy, and >=4.5:1 WCAG AA contrast", () => {
+  const resolveHex = (palette, token) => {
+    let v = palette.colors[token];
+    while (typeof v === "string" && !v.startsWith("#") && v in palette.vars) v = palette.vars[v];
+    assert.equal(typeof v, "string", `${palette.name}.${token} must not be a numeric xterm index`);
+    assert.match(v, /^#[0-9a-f]{6}$/i, `${palette.name}.${token} must resolve to #rrggbb`);
+    return v;
+  };
+  const lum = (hex) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+      .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return r * 0.2126 + g * 0.7152 + b * 0.0722;
+  };
+  const ratio = (a, b) => {
+    const x = lum(a);
+    const y = lum(b);
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+  };
+  const textTokens = [
+    "accent", "success", "error", "warning", "muted", "dim", "text", "thinkingText", "toolTitle",
+    "mdHeading", "mdLink", "mdLinkUrl", "mdCode", "mdQuote", "mdListBullet",
+    "toolDiffAdded", "toolDiffRemoved", "toolDiffContext",
+  ];
+  for (const [palette, surfaces, appearance] of [
+    [STEAK_DARK, ["#101114", "#16181d", "#1d2026"], "dark"],
+    [STEAK_OLED, ["#000000", "#0d0f14"], "dark"],
+    [STEAK_LIGHT, ["#ffffff", "#f6f6f4", "#ebebe7"], "light"],
+  ]) {
+    assert.equal(palette.appearance, appearance);
+    const loud = new Set(["accent", "error", "success", "warning"].map((k) => resolveHex(palette, k)));
+    for (const structural of ["mdHeading", "mdLink", "mdListBullet", "toolTitle", "mdCode"]) {
+      assert.equal(loud.has(resolveHex(palette, structural)), false, `${palette.name}.${structural} must not use a loud semantic hue`);
+    }
+    const l = (k) => lum(resolveHex(palette, k));
+    if (appearance === "dark") {
+      assert.ok(l("mdHeading") > l("text") && l("text") > l("muted") && l("muted") > l("dim"), `${palette.name} dark luminance hierarchy`);
+    } else {
+      assert.ok(l("mdHeading") < l("text") && l("text") < l("muted") && l("muted") < l("dim"), `${palette.name} light luminance hierarchy`);
+    }
+    for (const token of textTokens) {
+      const fg = resolveHex(palette, token);
+      for (const bg of surfaces) {
+        assert.ok(ratio(fg, bg) >= 4.5, `${palette.name}.${token} (${fg}) on ${bg} contrast ${ratio(fg, bg).toFixed(2)} < 4.5`);
+      }
+    }
+  }
+  assert.equal(resolvePalette(undefined), STEAK_DARK);
+  assert.equal(resolvePalette("steak"), STEAK_DARK);
+  assert.equal(resolvePalette("dark"), STEAK_DARK);
+  assert.equal(resolvePalette("steak-oled"), STEAK_OLED);
+  assert.equal(resolvePalette("oled"), STEAK_OLED);
+  assert.equal(resolvePalette("steak-light"), STEAK_LIGHT);
+  assert.equal(resolvePalette("light"), STEAK_LIGHT);
+  assert.equal(resolvePalette("unknown-theme"), undefined);
+});
+
+test("composer accents: Steak Red prompt bar & progress bar, muted context text, green ready status", () => {
+  const t = createTheme({ mode: "truecolor" });
+  const emptyEd = new Editor().render(40, t);
+  assert.ok(emptyEd.lines[0].startsWith(t.accent("╰─ ")), "empty prompt gutter uses Steak Red accent");
+  assert.ok(emptyEd.lines[0].includes(t.dim("Message")), "placeholder stays dim");
+  const typed = new Editor();
+  typed.insert("hello");
+  assert.ok(typed.render(40, t).lines[0].startsWith(t.accent("╰─ ")), "active prompt gutter uses Steak Red accent");
+
+  const low = { ...initialState({ model: "p/m", contextWindow: 1000 }), contextTokens: 320 };
+  const lowBand = renderBand(80, low, t)[0];
+  assert.ok(lowBand.includes(t.success("● new session")), "ready status renders in green");
+  assert.ok(lowBand.includes("\x1b[38;2;232;100;109m━"), "progress bar fill uses Steak Red below 70%");
+  assert.ok(lowBand.includes(t.muted("◫ 32%/1k")), "context percentage text stays calm muted below 70%");
+
+  const warn = { ...low, contextTokens: 750 };
+  const warnBand = renderBand(80, warn, t)[0];
+  assert.ok(warnBand.includes("\x1b[38;2;214;182;108m━"), "progress bar turns warning amber at >=70%");
+  assert.ok(warnBand.includes(t.warning("◫ 75%/1k")), "context text turns warning amber at >=70%");
+
+  const high = { ...low, contextTokens: 920 };
+  const highBand = renderBand(80, high, t)[0];
+  assert.ok(highBand.includes("\x1b[38;2;236;122;127m━"), "progress bar turns error coral-red at >=90%");
+  assert.ok(highBand.includes(t.error("◫ 92%/1k")), "context text turns error coral-red at >=90%");
+});
+
+test("transcript: completed tool headers and error lines render in muted gray, coloring only ✓ and !", () => {
+  const t = createTheme({ mode: "truecolor" });
+  const pendingState = {
+    ...initialState({ cwd: "/repo" }),
+    blocks: [
+      { kind: "tool", name: "bash", args: { command: "ls" }, status: "pending" },
+      { kind: "tool", name: "read", args: { path: "/repo/a.js" }, status: "success", result: "ok" },
+      { kind: "tool", name: "read", args: { path: "/repo/missing.js" }, status: "error", error: { code: "ENOENT", reason: "no such file" } },
+    ],
+  };
+  const lines = renderTranscript(pendingState, 80, t);
+  assert.ok(lines[0].includes(t.accent("◆")), "pending tool glyph uses accent");
+  assert.ok(lines[0].includes(t.bold(t.fg("toolTitle", "bash"))), "pending tool name stays bold toolTitle");
+
+  const successHeader = lines.find((l) => l.includes("✓"));
+  assert.ok(successHeader, "completed success tool header rendered");
+  assert.ok(successHeader.includes(t.success("✓")), "completed success keeps green checkmark");
+  assert.ok(successHeader.includes(t.muted("read")), "completed success tool name is muted gray");
+  assert.ok(!successHeader.includes(t.bold(t.fg("toolTitle", "read"))), "completed success tool name is not bold bright text");
+
+  const errorIdx = lines.findIndex((l) => l.includes("!"));
+  assert.ok(errorIdx >= 0, "completed error tool header rendered");
+  assert.ok(lines[errorIdx].includes(t.error("!")), "completed error keeps red exclamation mark");
+  assert.ok(lines[errorIdx].includes(t.muted("read")), "completed error tool name is muted gray");
+  assert.ok(lines[errorIdx + 1].includes(t.muted("ENOENT: no such file")), "completed error detail text is muted gray");
+  assert.ok(!lines[errorIdx + 1].includes(t.error("ENOENT: no such file")), "completed error detail text is not red");
 });
 
 test("NO_COLOR and a non-TTY output select the plain theme: no escape sequence is ever produced", () => {
@@ -262,7 +377,7 @@ test("rpc: requests resolve by id, notifications and server requests dispatch, m
 test("reducer: the phase vocabulary and tones", () => {
   const s = initialState({ sessionId: "s" });
   const say = (patch) => statusPresentation({ ...s, ...patch });
-  assert.deepEqual(say({}), { text: "● new session", tone: "dim" });
+  assert.deepEqual(say({}), { text: "● new session", tone: "success" });
   assert.deepEqual(say({ phase: "thinking", detail: "" }), { text: "◆ thinking", tone: "accent" });
   assert.deepEqual(say({ phase: "responding" }), { text: "◆ responding", tone: "accent" });
   assert.deepEqual(say({ phase: "tool", activeTools: { a: "read" } }), { text: "◆ tool read", tone: "accent" });

@@ -152,9 +152,41 @@ test("NO_COLOR / plain theme: the frame lines carry no colour, and the colour th
   plain.send("\x04");
   await plain.done;
   const coloured = await boot({}, { mode: "truecolor" });
-  assert.ok(coloured.app.last.join("").includes("\x1b[38;2;230;57;70m"), "accent is the Steak red");
+  const joined = coloured.app.last.join("");
+  assert.ok(joined.includes("\x1b[38;2;232;100;109m"), "accent is the Steak Pi crimson red #e8646d");
+  assert.ok(joined.includes("\x1b[38;2;134;188;149m● new session"), "ready status renders in green #86bc95");
   coloured.send("\x04");
   await coloured.done;
+});
+
+test("/theme switches between steak, steak-oled, and steak-light in-session and STEAK_DSH_THEME selects at launch", async () => {
+  const t = await boot({}, { mode: "truecolor" });
+  try {
+    t.send("/theme\r");
+    await until(() => t.text().some((l) => l.includes("current theme: steak")), "current theme reported");
+    t.send("/theme steak-oled\r");
+    await until(() => t.app.theme.name === "steak-oled" && t.app.last.join("").includes("\x1b[38;2;234;94;104m"), "OLED Steak Red #ea5e68 applied");
+    t.send("/theme light\r");
+    await until(() => t.app.theme.name === "steak-light" && t.app.last.join("").includes("\x1b[38;2;184;46;53m"), "light Steak Red #b82e35 applied");
+    t.send("/theme bogus\r");
+    await until(() => t.text().some((l) => l.includes("/theme must be one of")), "invalid theme rejected with named notice");
+  } finally {
+    t.send("\x04");
+    await t.done;
+  }
+
+  const fake = makeFakeDsh({});
+  const { stdin, stdout } = fakeTty();
+  await assert.rejects(
+    tuiCommand({ ...OPTIONS, stock: true }, { root, bin: fake.bin, stdin, stdout, env: { ...fake.env, STEAK_DSH_THEME: "bogus" } }),
+    /STEAK_DSH_THEME must be one of/,
+  );
+  const { stdin: s2, stdout: o2 } = fakeTty();
+  const offRun = tuiCommand({ ...OPTIONS, stock: true }, { root, bin: fake.bin, stdin: s2, stdout: o2, env: { ...fake.env, COLORTERM: "truecolor", STEAK_DSH_THEME: "off" } });
+  await until(() => o2.written.includes("STEAK DSH"), "off theme drawn");
+  assert.ok(!o2.written.includes("\x1b[38;2;"), "STEAK_DSH_THEME=off disables truecolor");
+  s2.write("\x04");
+  assert.equal(await offRun, 0);
 });
 
 test("child crash while idle: the screen shows the error and the next message restarts and resumes", async () => {
