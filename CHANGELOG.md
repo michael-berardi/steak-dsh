@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.22.0 - 2026-12-03
+
+Todo, finish guard and subagent audit, including use as a Steak Pi USAP worker.
+
+- **New flags `--no-subagents` and `--no-finish-guard` (`lib/args.js`, `lib/overlay.js`).** `--no-subagents` (or `STEAK_DSH_NO_SUBAGENTS=1`) turns off the subagent, fork and follow-up tools and `more_tools`; `--no-finish-guard` (or `STEAK_DSH_FINISH_GUARD=0`) turns off the finish guard for one run. Both are refused with the flags they conflict with (`--long`, `--stock`).
+- **`--no-shell` closes the shell fully (`lib/overlay.js`).** verify-after-edit runs a project command through a shell, so without an explicit `--verify` it is now off too; a project `steak-dsh.json` entry can no longer reopen the shell on a `--no-shell` run.
+- **Owned paths (`plugins/owned-paths.js`).** Paths compare case-insensitively on macOS and Windows, matching Steak Pi. A symlink loop fails closed. `apply_patch` targets are parsed like the harness parser, and `str_replace_editor view` is not treated as an edit.
+- **Finish guard (`plugins/finish-guard.js`).** Configurable in `$DSH_HOME/steak-dsh.json` (`"finishGuard": false` or `{ "enabled", "maxPushes", "message" }`), with parity fixes against Steak Pi's guard.
+- **Input checks (`lib/args.js`).** `--base-url` must be an http(s) URL and `--session-id` must be non-empty, each with a named error.
+- **Docs.** README install pins, the help text and `docs/profiles.md` match the current flags and tools.
+
 ## 0.21.2 - 2026-12-02
 
 - **Test fixtures can no longer outlive a test run (`test/`).** Fixtures that loop forever and ignore SIGTERM (used to test cleanup) kept running for days after an interrupted run. Each one now exits on its own after 120 seconds, and `test/fixture-lifetime.test.js` fails if a new forever-loop lacks that limit. Nothing that ships changed.

@@ -170,3 +170,16 @@ test("a harness without agent/pre-step still loads the plugin", async () => {
     assert.match(result.additionalContexts[0].content[0].text, /verify passed/);
   } finally { rmSync(dir, { recursive: true }); }
 });
+
+test("str_replace_editor view does not trigger verification", async () => {
+  const dir = scratch();
+  try {
+    const post = fullHarness({ command: "exit 1" }, dir)["tools/post-execute"];
+    const agent = { session: {} };
+    const signal = new AbortController().signal;
+    const viewed = await post({ name: "str_replace_editor", arguments: { command: "view", path: "/a" }, agent, signal }, { isError: false }, accept);
+    assert.equal(viewed.additionalContexts, undefined, "read-only view skips verify-after-edit");
+    const edited = await post({ name: "str_replace_editor", arguments: { command: "str_replace", path: "/a" }, agent, signal }, { isError: false }, accept);
+    assert.match(edited.additionalContexts[0].content[0].text, /verify failed/, "real str_replace still verifies");
+  } finally { rmSync(dir, { recursive: true }); }
+});

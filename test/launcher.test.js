@@ -403,8 +403,19 @@ test("the long-work profile only switches rows the bundle ships switched the oth
   assert.deepEqual([...profile.matchAll(/^- id: (\S+)/gm)].map((m) => m[1]),
     ["tool-subagent", "tool-subagent-fork", "tool-subagent-control", "tool-working-directory", "spill-policy"], "exactly these five rows: the finish guard is on in the bundle");
   assert.deepEqual(buildRows({ long: true, noShell: true, ownedPaths: [], patches: [] }, root),
-    [{ id: "tool-bash", disabled: true }, { id: "tool-pwsh", disabled: true }, { id: "tool-jobs", disabled: true }],
+    [{ id: "tool-bash", disabled: true }, { id: "tool-pwsh", disabled: true }, { id: "tool-jobs", disabled: true }, { id: "steak-verify-after-edit", disabled: true }],
     "the profile adds no generated row; --no-shell still does");
+});
+
+test("--no-shell also turns off verify-after-edit unless --verify names the command", () => {
+  const root = "/bundle";
+  const base = { ownedPaths: [], patches: [] };
+  const ids = (o) => buildRows({ ...base, ...o }, root).map((row) => `${row.id}${row.disabled ? ":off" : ""}`);
+  assert.ok(ids({ noShell: true }).includes("steak-verify-after-edit:off"), "a project verify command cannot reopen the shell");
+  assert.ok(!ids({ noShell: true, verify: "npm test" }).includes("steak-verify-after-edit:off"), "an explicit --verify is the operator's choice");
+  assert.ok(ids({ noShell: true, verify: "npm test" }).includes("steak-verify-after-edit"));
+  assert.ok(!ids({ noShell: true, stock: true }).some((id) => id.startsWith("steak-verify")), "--stock never loads the bundle plugin");
+  assert.ok(!ids({}).some((id) => id.startsWith("steak-verify")), "with a shell the plugin keeps its project config");
 });
 
 test("--long with --stock is refused by name; chat accepts --long", async () => {
@@ -418,4 +429,47 @@ test("--long with --stock is refused by name; chat accepts --long", async () => 
   const { parseOptions } = await import(join(root, "lib", "args.js"));
   assert.equal(parseOptions(["--long"], { allowTask: false }).options.long, true, "chat takes the flag too");
   assert.equal(parseOptions(["x"]).options.long, false, "off unless asked");
+});
+
+test("--no-subagents and --no-finish-guard emit the expected overlay rows and reject invalid combinations", async () => {
+  const s = scratch();
+  try {
+    const res = run(["run", "--no-subagents", "--no-finish-guard", "do", "work"], s);
+    assert.equal(res.status, 0, res.stderr);
+    const [rec] = records(s);
+    const { rows } = generated(rec);
+    assert.deepEqual(rows, [
+      { id: "tool-subagent", disabled: true },
+      { id: "tool-subagent-fork", disabled: true },
+      { id: "tool-subagent-control", disabled: true },
+      { id: "steak-more-tools", disabled: true },
+      { id: "steak-finish-guard", disabled: true },
+    ]);
+
+    const stockNoSub = run(["run", "--stock", "--no-subagents", "do", "work"], s);
+    assert.equal(stockNoSub.status, 0, stockNoSub.stderr);
+    const stockRec = records(s).at(-1);
+    assert.deepEqual(generated(stockRec).rows, [
+      { id: "tool-subagent", disabled: true },
+      { id: "tool-subagent-fork", disabled: true },
+      { id: "tool-subagent-control", disabled: true },
+    ], "--stock omits steak-more-tools row");
+
+    for (const [args, pattern] of [
+      [["run", "--long", "--no-subagents", "x"], /--no-subagents cannot be combined with --long/],
+      [["run", "--stock", "--no-finish-guard", "x"], /--no-finish-guard cannot be combined with --stock/],
+      [["run", "--session-id", "   ", "x"], /--session-id must be non-empty/],
+      [["run", "--base-url", "ftp://example.test/v1", "--model", "p/m", "--api", "openai-completions", "--key-env", "PATH", "x"], /--base-url must be an http\(s\) URL/],
+      [["run", "--base-url", "not-a-url", "--model", "p/m", "--api", "openai-completions", "--key-env", "PATH", "x"], /--base-url must be an http\(s\) URL/],
+    ]) {
+      const bad = run(args, s);
+      assert.equal(bad.status, 2, `expected exit 2 for ${args.join(" ")}`);
+      assert.match(bad.stderr, pattern);
+    }
+
+    const help = run(["--help"], s);
+    assert.equal(help.status, 0);
+    assert.match(help.stdout, /--no-subagents/);
+    assert.match(help.stdout, /--no-finish-guard/);
+  } finally { rmSync(s.dir, { recursive: true, force: true }); }
 });

@@ -11,7 +11,7 @@ Node 22+, no runtime npm dependencies, MIT licensed. By [Pareto Cybernetics](htt
 
 By default, the agent runs commands with full access to your machine and never stops to ask, so long coding sessions can finish while you are away.
 Use `--permission workspace-write` or `--permission read-only` to request a sandbox.
-Owned paths restrict file tools, not shell commands; add `--no-shell` when that boundary matters.
+Owned paths restrict file tools, not shell commands; add `--no-shell` when that boundary matters (it also turns off verify-after-edit unless `--verify` names the command).
 
 ## Install
 
@@ -50,13 +50,13 @@ To remove it, delete the install directory, its command shims and `~/.cache/stea
 Already have Node and a supported dsh? Install only the launcher:
 
 ```sh
-npm i -g github:michael-berardi/steak-dsh#v0.20.1
+npm i -g github:michael-berardi/steak-dsh#v0.22.0
 ```
 
 Or add only the plugin to a profile:
 
 ```sh
-dsh plugin --profile headless add github:michael-berardi/steak-dsh#v0.20.1
+dsh plugin --profile headless add github:michael-berardi/steak-dsh#v0.22.0
 ```
 
 ### From source
@@ -201,7 +201,7 @@ verification pauses until the next request. Persistent project settings belong i
 { "projects": { "/abs/path/to/project": { "verify": { "command": "npm test", "failLimit": 2, "timeoutMs": 90000 } } } }
 ```
 
-The same file can hold per-model guidance: `{ "modelGuidance": [{ "match": "^provider-a/", "text": "..." }] }` adds each line to the system prompt only on steps whose provider/model matches (case-insensitive). The bundle ships no rule.
+The same file can hold per-model guidance (`{ "modelGuidance": [{ "match": "^provider-a/", "text": "..." }] }`, added to the system prompt only on steps whose provider/model matches, case-insensitive; the bundle ships no rule) and finish-guard settings (`{ "finishGuard": { "enabled": true, "maxPushes": 3, "message": "..." } }` or `{ "finishGuard": false }`). Pass `--no-finish-guard` (or `STEAK_DSH_FINISH_GUARD=0`) to turn the finish guard off for one run, and `--no-subagents` (or `STEAK_DSH_NO_SUBAGENTS=1`) to disable subagent delegation tools and `more_tools`.
 
 A project's `.steak-dsh/config.json` is read only if the project is listed under
 `"trusted"` in that user configuration.

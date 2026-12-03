@@ -12,9 +12,20 @@ export const name = "steak-owned-paths";
 export const inject = ["tools"];
 
 const EDIT_TOOLS = new Set(["edit", "write", "apply_patch", "str_replace_editor"]);
-const PATCH_TARGET = /^\*\*\* (?:Update File|Add File|Delete File|Move to): (.+)$/gm;
+const PATCH_ADD = "*** Add File:";
+const PATCH_DELETE = "*** Delete File:";
+const PATCH_UPDATE = "*** Update File:";
+const PATCH_MOVE = "*** Move to:";
+const PATCH_END = "*** End Patch";
 
-/** Resolve symlinks of the nearest existing ancestor, keeping the not-yet-existing tail. */
+/** True when a tool call mutates files; `str_replace_editor` `view` is read-only and passes through. */
+export function isEditCall(toolName, args) {
+  if (!EDIT_TOOLS.has(toolName)) return false;
+  if (toolName === "str_replace_editor" && args && typeof args === "object" && args.command === "view") return false;
+  return true;
+}
+
+/** Resolve symlinks of the nearest existing ancestor, keeping the not-yet-existing tail. Returns undefined on a loop. */
 export function realPath(path) {
   let current = resolve(path);
   const tail = [];
@@ -38,24 +49,68 @@ export function realPath(path) {
       current = parent;
     }
   }
-  return resolve(path); // symlink loop: nothing can be written through it anyway
+  return undefined; // symlink loop: cannot verify containment, so callers fail closed
+}
+
+/** macOS and Windows file systems are case-insensitive by default: compare as Steak Pi's USAP policy does. */
+function comparable(path) {
+  if (process.platform !== "darwin" && process.platform !== "win32") return path;
+  return path.normalize("NFC").toLowerCase();
 }
 
 /**
  * Pure decision: true when `target` (absolute, or relative to `cwd`) lands outside every owned path.
- * An empty owned list allows everything; an unusable target is outside (nothing can be verified).
+ * An empty owned list allows everything; an unusable target or symlink loop is outside (fail closed).
  */
 export function outside(target, cwd, ownedPaths) {
   if (!Array.isArray(ownedPaths) || ownedPaths.length === 0) return false;
   if (typeof target !== "string" || !target.trim()) return true;
   const real = realPath(isAbsolute(target) ? target : resolve(cwd ?? process.cwd(), target));
+  if (real === undefined) return true;
   return !ownedPaths.some((owned) => {
     if (typeof owned !== "string" || !owned.trim()) return false;
     const boundary = realPath(resolve(cwd ?? process.cwd(), owned));
+    if (boundary === undefined) return false;
     // The filesystem root already ends with the separator; boundary + sep would become "//" and match nothing.
     const prefix = boundary.endsWith(sep) ? boundary : boundary + sep;
-    return real === boundary || real.startsWith(prefix);
+    const r = comparable(real);
+    return r === comparable(boundary) || r.startsWith(comparable(prefix));
   });
+}
+
+/** Extract target path after a patch header prefix, preserving leading spaces after the single delimiter space. */
+function patchHeaderPath(line, prefix) {
+  const rest = line.slice(prefix.length);
+  return rest.startsWith(" ") ? rest.slice(1) : "";
+}
+
+/**
+ * Extract every file path an `apply_patch` body would touch, mirroring the harness patch parser:
+ * leading whitespace is trimmed outside an update hunk (`Add`/`Delete`/initial headers), trailing whitespace is
+ * trimmed everywhere, and leading spaces inside the target path after the single header space are preserved so
+ * a header like `*** Add File:  owned/a.txt` is checked as `" owned/a.txt"`, not `"owned/a.txt"`.
+ */
+function patchTargets(text) {
+  const targets = [];
+  let inUpdate = false;
+  for (const rawLine of text.split(/\r?\n/u)) {
+    const line = inUpdate ? rawLine.trimEnd() : rawLine.trim();
+    if (line === PATCH_END) {
+      inUpdate = false;
+    } else if (line.startsWith(PATCH_ADD)) {
+      inUpdate = false;
+      targets.push(patchHeaderPath(line, PATCH_ADD));
+    } else if (line.startsWith(PATCH_DELETE)) {
+      inUpdate = false;
+      targets.push(patchHeaderPath(line, PATCH_DELETE));
+    } else if (line.startsWith(PATCH_UPDATE)) {
+      inUpdate = true;
+      targets.push(patchHeaderPath(line, PATCH_UPDATE));
+    } else if (line.startsWith(PATCH_MOVE)) {
+      targets.push(patchHeaderPath(line, PATCH_MOVE));
+    }
+  }
+  return targets;
 }
 
 /** The file paths one edit call would touch. */
@@ -63,7 +118,7 @@ export function targetsOf(toolName, args) {
   const input = args && typeof args === "object" ? args : {};
   if (toolName === "apply_patch") {
     const text = typeof input.input === "string" ? input.input : typeof input.patch === "string" ? input.patch : "";
-    return [...text.matchAll(PATCH_TARGET)].map((match) => match[1].trim());
+    return patchTargets(text);
   }
   const path = typeof input.file_path === "string" ? input.file_path : typeof input.path === "string" ? input.path : undefined;
   return path === undefined ? [] : [path];
@@ -74,10 +129,11 @@ export function apply(ctx, config = {}) {
   if (paths.length === 0) return;
   const list = paths.join(", ");
   ctx.on("tools/pre-execute", async (exec, next) => {
-    if (!EDIT_TOOLS.has(exec.name)) return next();
+    if (!isEditCall(exec.name, exec.arguments)) return next();
     let cwd = process.cwd();
     try {
-      const dir = ctx.get?.("workingDirectory")?.get(exec.agent?.session);
+      const wd = exec.agent?.ctx?.get?.("workingDirectory") ?? ctx.get?.("workingDirectory");
+      const dir = wd?.get(exec.agent?.session);
       if (typeof dir === "string" && isAbsolute(dir)) cwd = dir;
     } catch { /* fall through to the launch directory */ }
     const targets = targetsOf(exec.name, exec.arguments);

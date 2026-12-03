@@ -162,14 +162,16 @@ export function apply(ctx, config = {}) {
   } catch { /* harness without agent/pre-step: the fail limit then lasts for the session */ }
   const cwdOf = (agent) => {
     try {
-      const dir = ctx.get?.("workingDirectory")?.get(agent.session);
+      const wd = agent.ctx?.get?.("workingDirectory") ?? ctx.get?.("workingDirectory");
+      const dir = wd?.get(agent.session);
       if (typeof dir === "string" && isAbsolute(dir)) return dir;
     } catch { /* fall through to the launch directory */ }
     return process.cwd();
   };
   ctx.on("tools/post-execute", async (exec, result, next) => {
     const decision = await next();
-    if (!EDIT_TOOLS.has(exec.name) || result.isError || decision.kind !== "accept" || !exec.agent || exec.signal.aborted) return decision;
+    const isReadOnlyView = exec.name === "str_replace_editor" && exec.arguments && typeof exec.arguments === "object" && exec.arguments.command === "view";
+    if (!EDIT_TOOLS.has(exec.name) || isReadOnlyView || result.isError || decision.kind !== "accept" || !exec.agent || exec.signal.aborted) return decision;
     const project = cwdOf(exec.agent);
     const settings = verifySettings(project, config);
     if (!settings) return decision;

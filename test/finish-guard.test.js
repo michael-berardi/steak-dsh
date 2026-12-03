@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { apply, finishVerdict, isSubagent, openTodos, openWorkPhrases, readTurn, MARK } from "../plugins/finish-guard.js";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { apply, finishGuardSettings, finishVerdict, isSubagent, openTodos, openWorkPhrases, readTurn, MARK } from "../plugins/finish-guard.js";
 
 const session = (events) => ({ seq: events.length, eventAt: (i) => events[i] });
 const user = (text) => ({ type: "user/message", data: { source: { kind: "user" }, content: [{ type: "text", text }] } });
@@ -118,4 +121,76 @@ test("a subagent child is left alone unless the row asks for it", () => {
     harness({})({ agent: root.agent, turn: 1, signal });
     assert.equal(root.steered.length, 1, `a top-level session is still pushed for ${JSON.stringify(header)}`);
   }
+  assert.equal(isSubagent({ isSubagent: true, session: session(events) }), true);
+  assert.equal(isSubagent({ options: { delegationDepth: 1 }, session: session(events) }), true);
+});
+
+test("readTurn skips empty assistant messages and never re-reads pre-push text across a guard push", () => {
+  const emptyReply = { type: "assistant/message", data: { message: { content: [{ type: "reasoning", text: "thinking" }] } } };
+  const s1 = session([
+    { type: "turn/start", data: { turn: 1 } }, user("fix it"), reply("Remaining items: b"), emptyReply,
+  ]);
+  assert.equal(readTurn(s1, 1).finalText, "Remaining items: b", "falls back to earlier non-empty assistant text in the same segment");
+
+  const guardNotice = { type: "agent/inbox/spliced", data: { inserted: [{ source: { kind: "steak-finish-guard" } }] } };
+  const s2 = session([
+    { type: "turn/start", data: { turn: 1 } }, user("fix it"),
+    todos([{ content: "b", status: "pending" }]),
+    reply("Remaining items: b"),
+    guardNotice,
+    todos([{ content: "b", status: "completed" }]),
+    emptyReply,
+  ]);
+  const facts2 = readTurn(s2, 1);
+  assert.equal(facts2.finalText, "", "text before a finish-guard push is never reused after the push");
+  assert.equal(facts2.userText, "fix it", "still reads the turn's user request");
+  assert.equal(facts2.todos[0].status, "completed", "still reads the latest todo list");
+
+  const guardUserMsg = { type: "user/message", data: { source: { kind: "steak-finish-guard" }, content: [{ type: "text", text: "FINISH GUARD: ..." }] } };
+  const s3 = session([
+    { type: "turn/start", data: { turn: 1 } }, user("fix it"), reply("Remaining items: b"), guardUserMsg, emptyReply,
+  ]);
+  assert.equal(readTurn(s3, 1).finalText, "", "user/message push boundary stops finalText scan too");
+});
+
+test("finishVerdict parity: blank message fallback, blocked reason explanation, and paid route blocker", () => {
+  const blocked = finishVerdict({
+    todos: [{ content: "ship fix", status: "blocked", reason: "tests still failing" }],
+    finalText: "ok", userText: "ship it", pushes: 0, message: "   ",
+  });
+  assert.equal(blocked.block, true);
+  assert.match(blocked.reason, /Do not stop\./, "blank custom message falls back to default");
+  assert.match(blocked.reason, /- \[blocked\] ship fix \(blocked: tests still failing\)/);
+  assert.match(blocked.reason, /A 'blocked' item counts as open unless its reason is a real external blocker/);
+
+  assert.equal(openTodos([{ content: "run eval", status: "blocked", reason: "needs paid route approval" }]).length, 0, "paid route is a real external blocker");
+});
+
+test("finishGuardSettings reads $DSH_HOME/steak-dsh.json with env and explicit row precedence", () => {
+  const home = mkdtempSync(join(tmpdir(), "steak-dsh-fg-settings-"));
+  try {
+    writeFileSync(join(home, "steak-dsh.json"), JSON.stringify({ finishGuard: { maxPushes: 5, message: "Keep going!" } }));
+    const fromDefaultRow = finishGuardSettings({ maxPushes: 3 }, home, {});
+    assert.equal(fromDefaultRow.enabled, true);
+    assert.equal(fromDefaultRow.maxPushes, 5, "user config overrides default bundle maxPushes: 3");
+    assert.equal(fromDefaultRow.message, "Keep going!");
+
+    const fromExplicitRow = finishGuardSettings({ maxPushes: 1, message: "Row msg" }, home, {});
+    assert.equal(fromExplicitRow.maxPushes, 1, "explicit non-default row maxPushes wins");
+    assert.equal(fromExplicitRow.message, "Row msg");
+
+    const envOff = finishGuardSettings({ enabled: true }, home, { STEAK_DSH_FINISH_GUARD: "0" });
+    assert.equal(envOff.enabled, false, "env override always disables");
+
+    writeFileSync(join(home, "steak-dsh.json"), JSON.stringify({ finishGuard: false }));
+    assert.equal(finishGuardSettings({}, home, {}).enabled, false);
+
+    writeFileSync(join(home, "steak-dsh.json"), "{broken json");
+    const fallback = finishGuardSettings({}, home, {});
+    assert.equal(fallback.enabled, true);
+    assert.equal(fallback.maxPushes, 3);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+  assert.equal(harness({ maxPushes: 0 }), undefined, "maxPushes: 0 registers no hook");
 });

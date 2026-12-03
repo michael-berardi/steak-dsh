@@ -110,6 +110,34 @@ test("launching prunes the private compile cache automatically", () => {
     assert.equal(compileCacheDir({ HOME: home }), cache);
     assert.equal(existsSync(stale), false, "the launcher removed the stale entry");
     assert.equal(existsSync(cache), true, "the live cache folder stays usable");
+    assert.equal(existsSync(join(home, ".cache", "steak-dsh", ".compile-cache.lock")), false, "prune lock is cleaned up");
+  } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
+test("compile cache pruning coordinates across terminals and preserves freshly created empty version dirs", () => {
+  const home = mkdtempSync(join(tmpdir(), "steak-dsh-cache-conc-"));
+  try {
+    const cache = join(home, "compile-cache");
+    const freshEmpty = join(cache, "v22-fresh");
+    const oldEmpty = join(cache, "v22-old");
+    mkdirSync(freshEmpty, { recursive: true });
+    mkdirSync(oldEmpty, { recursive: true });
+    const now = Date.now();
+    utimesSync(oldEmpty, new Date(now - 120_000), new Date(now - 120_000));
+    utimesSync(freshEmpty, new Date(now - 1_000), new Date(now - 1_000));
+
+    // A live lock held by another process causes pruneCompileCache to skip safely.
+    const lock = join(home, ".compile-cache.lock");
+    writeFileSync(lock, JSON.stringify({ pid: process.pid, at: now, token: "live-sibling" }), { mode: 0o600 });
+    assert.equal(pruneCompileCache(cache, { now: () => now }), false, "live lock skips duplicate prune");
+    assert.equal(existsSync(oldEmpty), true, "nothing touched while sibling holds lock");
+
+    // A stale lock from a dead PID is taken over and cleaned up.
+    writeFileSync(lock, JSON.stringify({ pid: 999999, at: now - 120_000, token: "dead-sibling" }), { mode: 0o600 });
+    assert.equal(pruneCompileCache(cache, { now: () => now }), true, "stale lock is taken over");
+    assert.equal(existsSync(lock), false, "lock is removed in finally");
+    assert.equal(existsSync(freshEmpty), true, "fresh empty subdir is preserved within grace window");
+    assert.equal(existsSync(oldEmpty), false, "old empty subdir past grace window is removed");
   } finally { rmSync(home, { recursive: true, force: true }); }
 });
 

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { apply, outside, targetsOf } from "../plugins/owned-paths.js";
+import { apply, isEditCall, outside, targetsOf } from "../plugins/owned-paths.js";
 
 const scratch = () => mkdtempSync(join(tmpdir(), "steak-dsh-owned-test-"));
 
@@ -26,6 +26,16 @@ test("outside(): inside, outside, traversal, relative paths and the directory it
     assert.equal(outside("", dir, [owned]), true, "an unusable target cannot be verified");
     assert.equal(outside(join(owned, "a.txt"), dir, [join(owned, "a.txt")]), false, "a single owned file");
     assert.equal(outside(join(owned, "other.txt"), dir, [join(owned, "a.txt")]), true, "other files beside an owned file");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("outside(): case-variant spellings match on case-insensitive platforms", { skip: process.platform !== "darwin" && process.platform !== "win32" }, () => {
+  const dir = scratch();
+  try {
+    mkdirSync(join(dir, "Owned"));
+    assert.equal(outside(join(dir, "owned", "new.txt"), dir, ["Owned"]), false);
+    assert.equal(outside(join(dir, "OWNED", "sub", "new.txt"), dir, ["owned"]), false);
+    assert.equal(outside(join(dir, "Other", "x.txt"), dir, ["owned"]), true);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -115,5 +125,78 @@ test("outside(): an owned filesystem root contains everything", () => {
   const dir = scratch();
   try {
     assert.equal(outside(join(dir, "x.txt"), dir, ["/"]), false);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("apply_patch: catches indented headers, double-space paths, empty headers, and ignores update context lines", async () => {
+  const dir = scratch();
+  try {
+    const owned = join(dir, "owned");
+    mkdirSync(owned);
+    const pre = harness({ paths: [owned] }, dir);
+    const next = async () => ({ kind: "allow" });
+
+    // Leading whitespace on Add File after an owned Add File (dsh-fs-patch trims leading whitespace!)
+    const indentedAdd = "*** Begin Patch\n*** Add File: owned/ok.txt\n+hi\n   *** Add File: ../escape.txt\n+bad\n*** End Patch";
+    const r1 = await pre(exec("apply_patch", { input: indentedAdd }), next);
+    assert.equal(r1.kind, "deny", "indented Add File outside owned paths must be denied");
+    assert.match(r1.reason, /\.\.\/escape\.txt/);
+
+    // Leading whitespace on Update File after Delete File
+    const indentedUpdate = "*** Begin Patch\n*** Delete File: owned/old.txt\n  *** Update File: outside.txt\n@@\n-a\n+b\n*** End Patch";
+    const r2 = await pre(exec("apply_patch", { input: indentedUpdate }), next);
+    assert.equal(r2.kind, "deny", "indented Update File after Delete File must be denied");
+
+    // Double space after colon means a path starting with a space (" owned/a.txt"), which is outside owned/
+    const doubleSpace = "*** Begin Patch\n*** Add File:  owned/a.txt\n+hi\n*** End Patch";
+    const r3 = await pre(exec("apply_patch", { input: doubleSpace }), next);
+    assert.equal(r3.kind, "deny", "leading space in target path must not be stripped into owned/");
+
+    // Empty path header fails closed
+    const emptyHeader = "*** Begin Patch\n*** Add File: owned/ok.txt\n+hi\n*** Add File: \n+x\n*** End Patch";
+    const r4 = await pre(exec("apply_patch", { input: emptyHeader }), next);
+    assert.equal(r4.kind, "deny", "empty target header must fail closed");
+
+    // Context line inside an Update File hunk that looks like a header is NOT a file target
+    const contextLine = "*** Begin Patch\n*** Update File: owned/a.txt\n@@\n *** Add File: ../not-a-header.txt\n-old\n+new\n*** End Patch";
+    const r5 = await pre(exec("apply_patch", { input: contextLine }), next);
+    assert.equal(r5.kind, "allow", "context line inside Update File hunk is not a patch header");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("str_replace_editor view is allowed outside owned paths; mutations and missing commands are denied", async () => {
+  const dir = scratch();
+  try {
+    const owned = join(dir, "owned");
+    mkdirSync(owned);
+    assert.equal(isEditCall("str_replace_editor", { command: "view", path: "/etc/hosts" }), false);
+    assert.equal(isEditCall("str_replace_editor", { command: "str_replace", path: "/etc/hosts" }), true);
+    assert.equal(isEditCall("str_replace_editor", { path: "/etc/hosts" }), true);
+
+    const pre = harness({ paths: [owned] }, dir);
+    const next = async () => ({ kind: "allow" });
+    assert.equal((await pre(exec("str_replace_editor", { command: "view", path: join(dir, "README.md") }), next)).kind, "allow");
+    assert.equal((await pre(exec("str_replace_editor", { command: "str_replace", path: join(dir, "README.md") }), next)).kind, "deny");
+    assert.equal((await pre(exec("str_replace_editor", { path: join(dir, "README.md") }), next)).kind, "deny");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("symlink loops fail closed and child agent scoped workingDirectory is honored", async () => {
+  const dir = scratch();
+  try {
+    const owned = join(dir, "owned");
+    const other = join(dir, "other");
+    mkdirSync(owned);
+    mkdirSync(other);
+    symlinkSync(join(owned, "b"), join(owned, "a"));
+    symlinkSync(join(owned, "a"), join(owned, "b"));
+    assert.equal(outside(join(owned, "a"), dir, [owned]), true, "symlink loop cannot be verified and fails closed");
+
+    const pre = harness({ paths: [owned] }, owned); // root cwd is owned
+    const next = async () => ({ kind: "allow" });
+    // Child agent has its own scoped workingDirectory pointing to `other`
+    const childExec = { name: "write", arguments: { file_path: "x.txt" }, agent: { session: {}, ctx: { get: () => ({ get: () => other }) } } };
+    const denied = await pre(childExec, next);
+    assert.equal(denied.kind, "deny", "relative path resolves against child agent's own workingDirectory");
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

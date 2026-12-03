@@ -7,16 +7,22 @@
  * No imports from the harness, so it loads from a bundle, a profile patch or a plain file path.
  */
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 
 export const name = "steak-finish-guard";
 export const inject = ["agents"];
 
 export const MARK = "FINISH GUARD";
+const DEFAULT_MAX_PUSHES = 3;
+const MAX_PUSH_CAP = 20;
+const MAX_MESSAGE = 2000;
 const DEFAULT_MESSAGE =
   "You are about to end the turn with requested work still open. Do not stop. Keep working until every item is done and verified. "
   + "Only a real external blocker may remain: then ask for exactly that one thing, with everything else finished.";
 const SCAN_LIMIT = 32_000;
-const EXTERNAL_BLOCKER = /\b(?:2fa|two[- ]factor|otp|verification code|credential|password|api key|token expired|log ?in|sign[- ]in|payment|billing|spend|legal sign-?off|operator approval|spend approval|approval card|consent|physical|hardware)\b/i;
+const EXTERNAL_BLOCKER = /\b(?:2fa|two[- ]factor|otp|verification code|credential|password|api key|token expired|log ?in|sign[- ]in|payment|billing|spend|paid route|legal sign-?off|operator approval|spend approval|approval card|consent|physical|hardware)\b/i;
 const OPEN_WORK = [
   /\bstill (?:not done|open|to do|left|pending|failing|unfixed|unresolved|broken)\b/i,
   /\bnot (?:done|fixed|finished|resolved|shipped|verified) yet\b/i,
@@ -38,11 +44,14 @@ const USER_STOP = /^\s*(?:hold|stop|pause)\b|\b(?:just|only) answer\b|\b(?:don'?
 const QUOTED = /```[\s\S]*?```|`[^`\n]*`|"[^"\n]{0,200}"|“[^”\n]{0,200}”/g;
 const DONE = new Set(["done", "completed", "dropped", "cancelled", "canceled"]);
 
+const dshHome = (env = process.env) => ((env.DSH_HOME ?? "").trim() || join(homedir(), ".dsh"));
+const blockedReasonOf = (item) => String(item?.blockedReason ?? item?.reason ?? "").trim();
+
 export function openTodos(items) {
   return (items ?? []).filter((item) => {
     const status = String(item?.status ?? "").toLowerCase();
     if (DONE.has(status)) return false;
-    return !(status === "blocked" && EXTERNAL_BLOCKER.test(String(item.reason ?? item.blockedReason ?? "")));
+    return !(status === "blocked" && EXTERNAL_BLOCKER.test(blockedReasonOf(item)));
   });
 }
 
@@ -57,8 +66,49 @@ export function openWorkPhrases(text) {
   return found;
 }
 
+/**
+ * Resolve finish-guard settings from `$DSH_HOME/steak-dsh.json` (`finishGuard`: `false`, or
+ * `{ enabled, maxPushes, message }`), explicit row config, and `STEAK_DSH_FINISH_GUARD=0|false|off|no`.
+ * Missing or malformed settings keep the defaults so an unreadable file never traps or crashes the agent.
+ */
+export function finishGuardSettings(config = {}, home = dshHome(), env = process.env) {
+  const settings = { enabled: true, maxPushes: DEFAULT_MAX_PUSHES, message: DEFAULT_MESSAGE };
+  let fileMaxPushes;
+  try {
+    const raw = JSON.parse(readFileSync(join(home, "steak-dsh.json"), "utf8"))?.finishGuard;
+    if (raw === false) settings.enabled = false;
+    else if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+      if (raw.enabled === false) settings.enabled = false;
+      if (Number.isInteger(raw.maxPushes) && raw.maxPushes >= 0) {
+        fileMaxPushes = Math.min(raw.maxPushes, MAX_PUSH_CAP);
+        settings.maxPushes = fileMaxPushes;
+      }
+      if (typeof raw.message === "string" && raw.message.trim()) {
+        settings.message = raw.message.trim().slice(0, MAX_MESSAGE);
+      }
+    }
+  } catch {
+    // Missing or malformed settings keep the defaults.
+  }
+  if (config.enabled === false) settings.enabled = false;
+  else if (config.enabled === true) settings.enabled = true;
+  if (Number.isInteger(config.maxPushes) && config.maxPushes >= 0) {
+    // The default bundle row sets maxPushes: 3; let $DSH_HOME/steak-dsh.json override that default while
+    // any explicit non-default row config still wins.
+    if (fileMaxPushes === undefined || config.maxPushes !== DEFAULT_MAX_PUSHES) {
+      settings.maxPushes = Math.min(config.maxPushes, MAX_PUSH_CAP);
+    }
+  }
+  if (typeof config.message === "string" && config.message.trim()) {
+    settings.message = config.message.trim().slice(0, MAX_MESSAGE);
+  }
+  const off = ["0", "false", "off", "no"].includes(String(env.STEAK_DSH_FINISH_GUARD ?? "").trim().toLowerCase());
+  if (off) settings.enabled = false;
+  return settings;
+}
+
 /** Pure decision. `pushes` counts how often this turn was already kept open. */
-export function finishVerdict({ todos, finalText, userText, pushes, maxPushes = 3, message = DEFAULT_MESSAGE }) {
+export function finishVerdict({ todos, finalText, userText, pushes, maxPushes = DEFAULT_MAX_PUSHES, message = DEFAULT_MESSAGE }) {
   if (pushes >= maxPushes) return { block: false, reason: "push cap reached" };
   const open = openTodos(todos);
   const phrases = openWorkPhrases(finalText);
@@ -67,10 +117,19 @@ export function finishVerdict({ todos, finalText, userText, pushes, maxPushes = 
   const questionOnly = /^(?:what|why|how|when|where|who|which|is|are|does|do|can|could|would|should|explain|describe|tell me)\b/i.test(request)
     && /\?\s*$/.test(request) && !/\b(?:fix|implement|change|edit|build|run|add|remove|write|update|test)\b/i.test(request);
   if (USER_STOP.test(request) || /\bHOLD\b/.test(request) || questionOnly) return { block: false, reason: "user asked to stop or only answer" };
-  const lines = [`${MARK}: ${message}`];
+  const prompt = typeof message === "string" && message.trim() ? message.trim().slice(0, MAX_MESSAGE) : DEFAULT_MESSAGE;
+  const lines = [`${MARK}: ${prompt}`];
   if (open.length) {
     lines.push("Open todo items:");
-    for (const item of open) lines.push(`- [${item.status}] ${item.content}`);
+    let hasBlocked = false;
+    for (const item of open) {
+      if (String(item?.status ?? "").toLowerCase() === "blocked") hasBlocked = true;
+      const why = blockedReasonOf(item);
+      lines.push(`- [${item.status}] ${item.content}${why ? ` (blocked: ${why})` : ""}`);
+    }
+    if (hasBlocked) {
+      lines.push("A 'blocked' item counts as open unless its reason is a real external blocker (2FA, credential, payment/spend approval, legal sign-off).");
+    }
   }
   if (phrases.length) lines.push(`Your reply reports unfinished work instead of doing it: ${phrases.map((p) => `"${p}"`).join(", ")}.`);
   return { block: true, reason: lines.join("\n") };
@@ -78,14 +137,22 @@ export function finishVerdict({ todos, finalText, userText, pushes, maxPushes = 
 
 const textOf = (content) => (typeof content === "string" ? content : Array.isArray(content) ? content.filter((b) => b?.type === "text" && typeof b.text === "string").map((b) => b.text).join("\n") : "");
 
+const isGuardPushEvent = (event) =>
+  (event.type === "user/message" && event.data?.source?.kind === name)
+  || (event.type === "agent/inbox/spliced" && Array.isArray(event.data?.inserted) && event.data.inserted.some((m) => m?.source?.kind === name));
+
 /** Walk the session log backwards through the current turn: final reply, the user's request, latest todo list. */
 export function readTurn(session, turn) {
   let finalText, userText, todos;
+  let seenPush = false;
   for (let seq = session.seq - 1; seq >= 0; seq -= 1) {
     const event = session.eventAt(seq);
     if (!event) continue;
-    if (event.type === "assistant/message" && finalText === undefined) finalText = textOf(event.data?.message?.content);
-    else if (event.type === "todo/write" && todos === undefined) todos = event.data?.todos;
+    if (isGuardPushEvent(event)) seenPush = true;
+    else if (event.type === "assistant/message" && !seenPush && finalText === undefined) {
+      const text = textOf(event.data?.message?.content);
+      if (text.trim()) finalText = text;
+    } else if (event.type === "todo/write" && todos === undefined) todos = event.data?.todos;
     else if (event.type === "user/message" && event.data?.source?.kind === "user" && userText === undefined) userText = textOf(event.data.content);
     // The current turn's start is a hard boundary: never read a todo list or reply from an earlier turn.
     if (event.type === "turn/start" && event.data?.turn === turn) break;
@@ -96,11 +163,14 @@ export function readTurn(session, turn) {
 
 /**
  * True for a session a subagent tool created. A delegated child reports to its parent, which checks the result, so
- * the guard leaves it alone unless the row sets `subagents: true`. Reads the session header the harness keeps.
+ * the guard leaves it alone unless the row sets `subagents: true`. Reads the session header and runtime depth the harness keeps.
  */
 export function isSubagent(agent) {
+  if (agent?.isSubagent === true) return true;
   const header = agent?.session?.header ?? agent?.session?.meta;
-  return header?.origin === "subagent" || (Number.isInteger(header?.delegationDepth) && header.delegationDepth > 0);
+  return header?.origin === "subagent"
+    || (Number.isInteger(header?.delegationDepth) && header.delegationDepth > 0)
+    || (Number.isInteger(agent?.options?.delegationDepth) && agent.options.delegationDepth > 0);
 }
 
 export function steeringMessage(text, summary) {
@@ -114,9 +184,9 @@ export function steeringMessage(text, summary) {
 }
 
 export function apply(ctx, config = {}) {
-  const off = ["0", "false", "off", "no"].includes(String(process.env.STEAK_DSH_FINISH_GUARD ?? "").trim().toLowerCase());
-  if (config.enabled === false || off) return;
-  const maxPushes = Number.isInteger(config.maxPushes) && config.maxPushes >= 0 ? Math.min(config.maxPushes, 20) : 3;
+  const settings = finishGuardSettings(config);
+  if (!settings.enabled || settings.maxPushes === 0) return;
+  const maxPushes = settings.maxPushes;
   const pushes = new WeakMap(); // agent -> { turn, count }
   ctx.on("agent/turn-stopping", ({ agent, turn, signal }) => {
     if (signal.aborted) return;
@@ -130,7 +200,7 @@ export function apply(ctx, config = {}) {
       ctx.logger?.warn?.(`${name}: could not read the session log: ${error?.message ?? error}`);
       return;
     }
-    const verdict = finishVerdict({ ...facts, pushes: count, maxPushes, message: config.message });
+    const verdict = finishVerdict({ ...facts, pushes: count, maxPushes, message: settings.message });
     if (!verdict.block) return;
     pushes.set(agent, { turn, count: count + 1 });
     if (process.env.STEAK_DSH_DEBUG) process.stderr.write(`steak-dsh: finish guard push ${count + 1}/${maxPushes}\n`);

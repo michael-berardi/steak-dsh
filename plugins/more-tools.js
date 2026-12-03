@@ -23,6 +23,18 @@ const DESCRIPTION = "Add the subagent, fork, follow-up and working-directory too
 /** A row is an id, or { id, config }: the config is merged into the row's own config when the row is switched on. */
 const rowId = (row) => (typeof row === "string" ? row : row.id);
 
+/**
+ * True for a delegated subagent child. Reads both the harness's persisted session header and runtime depth
+ * (and keeps the `isSubagent` flag check for synthetic test doubles).
+ */
+export function isSubagent(agent) {
+  if (agent?.isSubagent === true) return true;
+  const header = agent?.session?.header ?? agent?.session?.meta;
+  return header?.origin === "subagent"
+    || (Number.isInteger(header?.delegationDepth) && header.delegationDepth > 0)
+    || (Number.isInteger(agent?.options?.delegationDepth) && agent.options.delegationDepth > 0);
+}
+
 /** Switch the named rows on. Returns the ids now enabled, the ids that were already on, and the ids it could not find. */
 export async function enableRows(loader, rows) {
   const enabled = [];
@@ -35,7 +47,7 @@ export async function enableRows(loader, rows) {
       missing.push(id);
       continue;
     }
-    const extra = typeof row === "object" ? row.config : undefined;
+    const extra = row && typeof row === "object" && row.config && typeof row.config === "object" ? row.config : undefined;
     const isOff = entry.options.disabled === true;
     const changesConfig = extra !== undefined && Object.entries(extra).some(([key, value]) => entry.options.config?.[key] !== value);
     if (!isOff && !changesConfig) {
@@ -51,6 +63,8 @@ export async function enableRows(loader, rows) {
 }
 
 export function apply(ctx, config = {}) {
+  const disabledByEnv = ["1", "true", "on", "yes"].includes(String(process.env.STEAK_DSH_NO_SUBAGENTS ?? "").trim().toLowerCase());
+  if (config.enabled === false || disabledByEnv) return;
   const rows = Array.isArray(config.rows) ? config.rows.filter((row) => typeof row === "string" || typeof row?.id === "string") : DEFAULT_ROWS;
   if (!rows.length) return;
   ctx.tools.register({
@@ -59,11 +73,20 @@ export function apply(ctx, config = {}) {
     parameters: { type: "object", properties: {}, additionalProperties: false },
     output: { schema: { type: "object", additionalProperties: false, properties: { message: { type: "string" } }, required: ["message"] }, render: (_args, value) => [{ type: "text", text: value.message }] },
     async execute(_args, exec) {
-      if (exec.agent !== undefined && exec.agent.isSubagent === true) throw new Error("more_tools is for the main session");
+      if (isSubagent(exec?.agent)) throw new Error("more_tools is for the main session");
       const result = await enableRows(ctx.loader, rows);
       await ctx.loader.await?.();
       const have = [...result.enabled, ...result.already];
-      return { message: have.length ? `Available now: ${have.filter((id) => id !== "spill-policy").join(", ")}.` : "Nothing to add: those tools are not part of this install." };
+      const tools = have.filter((id) => id !== "spill-policy");
+      const missing = result.missing.filter((id) => id !== "spill-policy");
+      if (tools.length > 0) {
+        const tail = missing.length > 0 ? ` Missing: ${missing.join(", ")}.` : "";
+        return { message: `Available now: ${tools.join(", ")}.${tail}` };
+      }
+      if (have.length > 0) {
+        return { message: "Spill policy updated; no delegation tools were found in this install." };
+      }
+      return { message: "Nothing to add: those tools are not part of this install." };
     },
   });
 }

@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  cachePath, checkAllowed, checkNow, configPath, DAY_MS, installKind, installVersion, isNewer, KEEP_PREVIOUS_MS, LOG_MAX, logPath,
+  cachePath, checkAllowed, checkNow, configPath, DAY_MS, installKind, installLockPath, installVersion, isNewer, KEEP_PREVIOUS_MS, LOG_MAX, logPath,
   noticeText, openLog, pruneRollback, readCache, readSettings, releaseNotes, repository, startAutoInstall, startBackgroundUpdate,
   updateCache, updateCommand,
 } from "../lib/update.js";
@@ -544,4 +544,44 @@ test("update code, docs and tests carry no personal names, emails or home paths;
     for (const pattern of banned) assert.equal(pattern.test(text), false, `${file} matches ${pattern}`);
   }
   assert.match(readFileSync(join(root, "docs", "updates.md"), "utf8"), /^<!-- update-contract: v1 -->$/m);
+});
+
+test("concurrent terminals share one update check, print one notice, respect concurrent --skip, and serialize auto-install", async (t) => {
+  const { env } = fixture(t);
+  let clock = 20 * DAY_MS;
+  const now = () => clock;
+  const fake = stub(async () => {
+    await new Promise((r) => setTimeout(r, 30));
+    return release("v0.19.0");
+  });
+  const err1 = stream();
+  const err2 = stream();
+  const u1 = startBackgroundUpdate({ version: "0.18.0", env, stdout: tty, stderr: err1, fetchImpl: fake.fetch, now, rootDir: join(env.HOME, "nowhere"), delayMs: 0 });
+  const u2 = startBackgroundUpdate({ version: "0.18.0", env, stdout: tty, stderr: err2, fetchImpl: fake.fetch, now, rootDir: join(env.HOME, "nowhere"), delayMs: 0 });
+  await Promise.all([u1.pending, u2.pending]);
+  assert.equal(fake.calls.length, 1, "two concurrent terminals make at most one GitHub release check");
+  assert.deepEqual(readdirSync(dirname(cachePath(env))), ["update.json"], "check lock is cleaned up");
+
+  // Both sessions finish: afterCheck re-reads disk cache so only the first prints the notice.
+  u1.finish();
+  u2.finish();
+  const notices = [err1.text(), err2.text()].filter(Boolean);
+  assert.equal(notices.length, 1, "only one terminal prints the daily notice");
+
+  // A concurrent --skip written while another session is open silences its notice at finish().
+  clock += 2 * DAY_MS;
+  const err3 = stream();
+  const u3 = startBackgroundUpdate({ version: "0.18.0", env, stdout: tty, stderr: err3, fetchImpl: stub(release("v0.20.0")).fetch, now, rootDir: join(env.HOME, "nowhere"), delayMs: 0 });
+  await u3.pending;
+  updateCache({ skip: "0.20.0" }, env);
+  u3.finish();
+  assert.equal(err3.text(), "", "a version skipped in another terminal is not announced on exit");
+
+  // A live install lock prevents duplicate auto-install spawns.
+  const lock = installLockPath(env);
+  writeFileSync(lock, JSON.stringify({ pid: process.pid, at: now(), token: "active-install" }), { mode: 0o600 });
+  const before = readCache(env);
+  startAutoInstall("0.20.0", { env, rootDir: join(env.HOME, "nowhere"), now });
+  assert.deepEqual(readCache(env), before, "active install lock prevents duplicate auto-install state overwrite");
+  rmSync(lock, { force: true });
 });

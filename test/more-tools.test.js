@@ -6,7 +6,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { apply, enableRows, DEFAULT_ROWS, TOOL_NAME } from "../plugins/more-tools.js";
+import { apply, enableRows, isSubagent, DEFAULT_ROWS, TOOL_NAME } from "../plugins/more-tools.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -52,6 +52,55 @@ test("apply registers one small tool, and nothing when the row list is empty", (
   const none = [];
   apply({ tools: { register: (tool) => none.push(tool) } }, { rows: [] });
   assert.equal(none.length, 0);
+});
+
+test("more_tools rejects real dsh subagent children, respects STEAK_DSH_NO_SUBAGENTS, and formats spill-only/missing cleanly", async () => {
+  assert.equal(isSubagent({ session: { header: { origin: "subagent" } } }), true);
+  assert.equal(isSubagent({ session: { header: { delegationDepth: 1 } } }), true);
+  assert.equal(isSubagent({ options: { delegationDepth: 2 } }), true);
+  assert.equal(isSubagent({ isSubagent: true }), true);
+  assert.equal(isSubagent({ session: { header: { delegationDepth: 0, parentSession: "fork-parent" } } }), false);
+  assert.equal(isSubagent(undefined), false);
+
+  // Disabled via config or STEAK_DSH_NO_SUBAGENTS
+  const disabled = [];
+  apply({ tools: { register: (tool) => disabled.push(tool) } }, { enabled: false });
+  assert.equal(disabled.length, 0);
+  const prev = process.env.STEAK_DSH_NO_SUBAGENTS;
+  process.env.STEAK_DSH_NO_SUBAGENTS = "1";
+  try {
+    apply({ tools: { register: (tool) => disabled.push(tool) } }, {});
+    assert.equal(disabled.length, 0);
+  } finally {
+    if (prev === undefined) delete process.env.STEAK_DSH_NO_SUBAGENTS;
+    else process.env.STEAK_DSH_NO_SUBAGENTS = prev;
+  }
+
+  // Subagent child execution is rejected even without synthetic agent.isSubagent
+  const loader = fakeLoader([{ id: "spill-policy", config: { maxInlineTokens: 1 } }]);
+  const registered = [];
+  apply({ tools: { register: (tool) => registered.push(tool) }, loader }, { rows: ["tool-subagent", { id: "spill-policy", config: { maxInlineTokens: 12500 } }] });
+  const tool = registered[0];
+  await assert.rejects(
+    tool.execute({}, { agent: { session: { header: { origin: "subagent", delegationDepth: 1 } } } }),
+    /more_tools is for the main session/,
+  );
+
+  // Spill-policy-only match does not emit broken "Available now: ."
+  const spillOnly = await tool.execute({}, { agent: { session: { header: { delegationDepth: 0 } } } });
+  assert.equal(spillOnly.message, "Spill policy updated; no delegation tools were found in this install.");
+
+  // Null row config does not throw TypeError
+  const nullCfgLoader = fakeLoader([{ id: "s", disabled: true }]);
+  const res = await enableRows(nullCfgLoader, [{ id: "s", config: null }]);
+  assert.deepEqual(res, { enabled: ["s"], already: [], missing: [] });
+
+  // Partial rows report missing rows instead of silently dropping them
+  const partialLoader = fakeLoader([{ id: "tool-subagent", disabled: true }]);
+  const partialTools = [];
+  apply({ tools: { register: (t) => partialTools.push(t) }, loader: partialLoader }, { rows: ["tool-subagent", "tool-subagent-fork"] });
+  const partialOut = await partialTools[0].execute({}, { agent: { session: { header: {} } } });
+  assert.equal(partialOut.message, "Available now: tool-subagent. Missing: tool-subagent-fork.");
 });
 
 const dsh = spawnSync("dsh", ["--version"], { encoding: "utf8" });
