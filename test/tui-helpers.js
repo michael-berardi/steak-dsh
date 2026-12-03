@@ -66,7 +66,7 @@ if (scenario.checkPatches) {
 }
 play(scenario.boot);
 let buffer = "";
-if (scenario.stubbornShutdown) setInterval(() => {}, 1000);
+if (scenario.stubbornShutdown) setInterval(() => {}, 1000); setTimeout(() => process.exit(0), 120000).unref?.();
 process.stdin.setEncoding("utf8");
 process.stdin.on("data", (chunk) => {
   buffer += chunk;

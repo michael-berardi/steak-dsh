@@ -18,7 +18,7 @@ const init = () => out({ event: "init", conversation_id: CID, init: { cwd: proce
 
 let child;
 if (process.env.FAKE_AGY_LOG) {
-  if (mode.startsWith("hang")) child = spawn(process.execPath, ["-e", "setInterval(()=>{},1000)"], { stdio: "ignore" });
+  if (mode.startsWith("hang")) child = spawn(process.execPath, ["-e", "setInterval(()=>{},1000);setTimeout(()=>process.exit(0),120000)"], { stdio: "ignore" });
   appendFileSync(process.env.FAKE_AGY_LOG, `${JSON.stringify({ argv, cwd: process.cwd(), pid: process.pid, child: child?.pid })}\n`);
 }
 
@@ -70,7 +70,7 @@ switch (mode) {
     break;
   case "grandchild": {
     init();
-    const gc = spawn(process.execPath, ["-e", "process.on('SIGINT',()=>{});process.on('SIGTERM',()=>{});setInterval(()=>{},1000)"], { stdio: ["ignore", "inherit", "inherit"] });
+    const gc = spawn(process.execPath, ["-e", "process.on('SIGINT',()=>{});process.on('SIGTERM',()=>{});setInterval(()=>{},1000);setTimeout(()=>process.exit(0),120000)"], { stdio: ["ignore", "inherit", "inherit"] });
     gc.unref();
     if (process.env.FAKE_AGY_LOG) appendFileSync(process.env.FAKE_AGY_LOG, `${JSON.stringify({ grandchild: gc.pid })}\n`);
     step({ step_index: 2, state: "DONE", step_type: "agent_response", text_delta: "done\n" });

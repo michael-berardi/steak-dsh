@@ -45,27 +45,27 @@ if (mode === "stall") {
   if (pidFile) writeFileSync(pidFile, JSON.stringify({ child: process.pid }) + "\\n");
   emit({ type: "session", sessionId: "sess-stall-1", cwd: process.cwd() });
   emit({ type: "status", phase: "turn_start", turn: 1 });
-  setInterval(() => {}, 1000);
+  setInterval(() => {}, 1000); setTimeout(() => process.exit(0), 120000).unref?.();
 } else if (mode === "partial-line-stall") {
   emit({ type: "session", sessionId: "sess-partial", cwd: process.cwd() });
   process.stdout.write('{"type":"text","text":"incomplete');
-  setInterval(() => {}, 1000);
+  setInterval(() => {}, 1000); setTimeout(() => process.exit(0), 120000).unref?.();
 } else if (mode === "stubborn-group") {
   process.on("SIGTERM", () => {});
-  const grandchild = spawn(process.execPath, ["-e", "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000);"], {
+  const grandchild = spawn(process.execPath, ["-e", "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000); setTimeout(() => process.exit(0), 120000).unref?.();"], {
     stdio: "ignore",
   });
   if (pidFile) writeFileSync(pidFile, JSON.stringify({ child: process.pid, grandchild: grandchild.pid }) + "\\n");
   emit({ type: "session", sessionId: "sess-group", cwd: process.cwd() });
-  setInterval(() => {}, 1000);
+  setInterval(() => {}, 1000); setTimeout(() => process.exit(0), 120000).unref?.();
 } else if (mode === "child-exits-grandchild-stubborn") {
-  const grandchild = spawn(process.execPath, ["-e", "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000);"], {
+  const grandchild = spawn(process.execPath, ["-e", "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000); setTimeout(() => process.exit(0), 120000).unref?.();"], {
     stdio: "ignore",
   });
   if (pidFile) writeFileSync(pidFile, JSON.stringify({ child: process.pid, grandchild: grandchild.pid }) + "\\n");
   process.on("SIGTERM", () => process.exit(0));
   emit({ type: "session", sessionId: "sess-orphan", cwd: process.cwd() });
-  setInterval(() => {}, 1000);
+  setInterval(() => {}, 1000); setTimeout(() => process.exit(0), 120000).unref?.();
 } else if (mode === "tool-pause-completes") {
   const delayMs = Number(process.env.FAKE_TOOL_MS ?? 450);
   emit({ type: "session", sessionId: "sess-tool", cwd: process.cwd() });
@@ -87,7 +87,7 @@ if (mode === "stall") {
     // c2 is still open: stay silent longer than idle timeout before closing c2, then stall after c2 closes!
     setTimeout(() => {
       emit({ type: "tool_result", callId: "c2", status: "completed", result: "r2" });
-      setInterval(() => {}, 1000);
+      setInterval(() => {}, 1000); setTimeout(() => process.exit(0), 120000).unref?.();
     }, delayMs);
   }, 50);
 } else if (mode === "exit-with-stdout-holder" || mode === "exit-with-stubborn-stdout-holder") {
@@ -95,7 +95,7 @@ if (mode === "stall") {
   const readyFile = pidFile + ".ready";
   const holderScript =
     (ignoreTerm ? "process.on('SIGTERM', () => {}); " : "") +
-    "require('node:fs').writeFileSync(process.env.HOLDER_READY, 'ok'); setInterval(() => {}, 1000);";
+    "require('node:fs').writeFileSync(process.env.HOLDER_READY, 'ok'); setInterval(() => {}, 1000); setTimeout(() => process.exit(0), 120000).unref?.();";
   const holder = spawn(process.execPath, ["-e", holderScript], {
     stdio: ["ignore", 1, "ignore"],
     env: { ...process.env, HOLDER_READY: readyFile },
@@ -117,7 +117,7 @@ if (mode === "stall") {
   emit({ type: "final", sessionId: "sess-slow", reason: { kind: "completed" }, text: "all-delivered" });
   process.exit(0);
 } else if (mode === "epipe-spam") {
-  const grandchild = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000);"], { stdio: "ignore" });
+  const grandchild = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000); setTimeout(() => process.exit(0), 120000).unref?.();"], { stdio: "ignore" });
   if (pidFile) writeFileSync(pidFile, JSON.stringify({ child: process.pid, grandchild: grandchild.pid }) + "\\n");
   emit({ type: "session", sessionId: "sess-epipe", cwd: process.cwd() });
   const big = "x".repeat(32768);

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.2 - 2026-12-02
+
+- **Test fixtures can no longer outlive a test run (`test/`).** Fixtures that loop forever and ignore SIGTERM (used to test cleanup) kept running for days after an interrupted run. Each one now exits on its own after 120 seconds, and `test/fixture-lifetime.test.js` fails if a new forever-loop lacks that limit. Nothing that ships changed.
+
 ## 0.21.1 - 2026-12-02
 
 - **Latest-only `ctrl+o` expand/collapse hint in TUI transcript (`lib/tui/transcript.js`, `docs/terminal.md`).** Only the latest truncated tool result shows `... (N more lines, ctrl+o to expand)` (and `ctrl+o to collapse` when expanded); older truncated tool results show `... (N more lines)` without repeating the key hint.
