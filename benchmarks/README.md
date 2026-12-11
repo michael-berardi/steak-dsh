@@ -55,7 +55,6 @@ live in a private folder under `$TMPDIR/steak-dsh-bench` that is removed when th
 
 | key | model | dsh route | rates |
 |---|---|---|---|
-| `qwen` | qwen4-max-preview | `qwencloud` gateway (QwenCloud compatible-mode) | all 0 — flat plan |
 | `deepseek` | deepseek/deepseek-v4.1-flash-1017:exacto | `openrouter` gateway, effort high | per-token dollars |
 | `haiku` | claude-haiku-5-5 | none (cc/sp only) | per-token dollars |
 
@@ -71,7 +70,7 @@ injected (`PI_BIN`). The dsh arms need `dsh` on PATH or `DSH_BIN`. Keys are read
 ```sh
 cd <this repo>
 # smoke (2 arms, 3 tasks, 1 rep, 2 lanes per arm)
-python3 benchmarks/run.py --model qwen --arms dsh,sp --reps 1 --par 2 --tasks t2,t3,t1 \
+python3 benchmarks/run.py --model deepseek --arms dsh,sp --reps 1 --par 2 --tasks t2,t3,t1 \
     --out smoke.jsonl
 python3 benchmarks/summarize.py smoke.jsonl --md
 
@@ -80,7 +79,7 @@ python3 benchmarks/run.py --model deepseek --arms dsh,sdsh,sp --reps 5 --par 4 -
 python3 benchmarks/summarize.py results.jsonl --baseline dsh --md
 
 # ablation: dsh plus one feature patch
-python3 benchmarks/run.py --model qwen --arms dsh,nofoo --variant nofoo=patches/nofoo.yml \
+python3 benchmarks/run.py --model deepseek --arms dsh,nofoo --variant nofoo=patches/nofoo.yml \
     --reps 3 --par 2 --out ablation.jsonl
 ```
 
@@ -100,8 +99,6 @@ key entries named in `models.json`. Until `tasks.json` / `checks/check.py` / `ge
   resend the full tool list on every request and deliver later system text as user-role reminders,
   so cache behavior differs from a native route. This affects all dsh-family arms equally, but not sp/cc.
 - Wall times are measured with several runs in parallel and are noisy; treat them as indicative.
-- The qwen plan is flat-rate: dollar cost is 0 for every arm, so comparisons there use weighted tokens,
-  which is a proxy, not a price.
 - Claude Code can only run Claude models, so the `haiku` key compares cc vs sp on Claude's own model;
   it is not a same-model comparison against dsh.
 - Tasks are small Python fixtures with scripted checkers; they measure harness overhead and reliability

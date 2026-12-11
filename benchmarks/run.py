@@ -47,7 +47,7 @@ class RunFail(Exception):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--model", required=True, help="key in models.json (qwen, deepseek, haiku)")
+    ap.add_argument("--model", required=True, help="key in models.json (deepseek, haiku)")
     ap.add_argument("--arms", default="dsh,sdsh,sp,cc")
     ap.add_argument("--reps", type=int, default=3)
     ap.add_argument("--par", type=int, default=2, help="parallel lanes per arm")
