@@ -5,6 +5,7 @@
  * the Codex transport the harness already ships. What this file adds is where the token comes from (the Codex CLI's
  * login, read at request time) and where the model list comes from (the backend, for the logged-in account).
  */
+import { createHash } from "node:crypto";
 import { codexAccess, TOKEN_URL } from "./auth.js";
 import { CODES, CodexError } from "./errors.js";
 import { checkedUrl, clientVersion, DEFAULT_BASE_URL, fetchCodexModels } from "./models.js";
@@ -19,6 +20,15 @@ const UNDESCRIBED_MAX_TOKENS = 64_000;
 const NO_COST = Object.freeze({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
 /** The harness library's effort levels, lowest first. A level the backend does not report for a model is refused. */
 const LEVELS = ["minimal", "low", "medium", "high", "xhigh", "max"];
+
+// The transport takes the first 64 characters for both the cache key and HTTP headers.
+// Preserve normal DSH IDs. Reserve the digest prefix so a literal ID cannot alias a derived key.
+const CACHE_KEY_PREFIX = "dsh-sha256-";
+function cacheSessionId(id) {
+  if (typeof id !== "string" || !id.trim()) return undefined;
+  if (/^[!-~]{1,64}$/.test(id) && !id.startsWith(CACHE_KEY_PREFIX)) return id;
+  return CACHE_KEY_PREFIX + createHash("sha256").update(id).digest("base64url");
+}
 
 /** Listing entry (LlmModelInfo) for one backend row. */
 export function listedModel(provider, row) {
@@ -203,7 +213,7 @@ export function createCodexAdapter(harness, { env = () => process.env, report, b
       try {
         const rows = await this.rows(options.signal);
         if (!rows?.some((row) => row.id === options.model)) this.requested.add(options.model);
-        yield* this.route().stream({ ...options, provider: PROVIDER_ID });
+        yield* this.route().stream({ ...options, provider: PROVIDER_ID, sessionId: cacheSessionId(options.sessionId) });
       } catch (error) {
         throw fail(error);
       }

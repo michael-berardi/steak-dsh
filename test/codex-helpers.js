@@ -45,15 +45,17 @@ export function textEvents(text, usage = { input_tokens: 11, output_tokens: 7, t
   ];
 }
 
-export function toolEvents(name, args) {
+export function toolEvents(name, args, turn = 1) {
   const json = JSON.stringify(args);
+  const responseId = `resp_t${turn}`;
+  const call = { type: "function_call", id: `fc_${turn}`, call_id: `call_${turn}`, name };
   return [
-    { type: "response.created", response: { id: "resp_t", status: "in_progress" } },
-    { type: "response.output_item.added", output_index: 0, item: { type: "function_call", id: "fc_1", call_id: "call_1", name, arguments: "", status: "in_progress" } },
-    { type: "response.function_call_arguments.delta", item_id: "fc_1", output_index: 0, delta: json },
-    { type: "response.function_call_arguments.done", item_id: "fc_1", output_index: 0, arguments: json },
-    { type: "response.output_item.done", output_index: 0, item: { type: "function_call", id: "fc_1", call_id: "call_1", name, arguments: json, status: "completed" } },
-    { type: "response.completed", response: { id: "resp_t", status: "completed", usage: { input_tokens: 9, output_tokens: 4, total_tokens: 13 } } },
+    { type: "response.created", response: { id: responseId, status: "in_progress" } },
+    { type: "response.output_item.added", output_index: 0, item: { ...call, arguments: "", status: "in_progress" } },
+    { type: "response.function_call_arguments.delta", item_id: call.id, output_index: 0, delta: json },
+    { type: "response.function_call_arguments.done", item_id: call.id, output_index: 0, arguments: json },
+    { type: "response.output_item.done", output_index: 0, item: { ...call, arguments: json, status: "completed" } },
+    { type: "response.completed", response: { id: responseId, status: "completed", usage: { input_tokens: 9, output_tokens: 4, total_tokens: 13 } } },
   ];
 }
 

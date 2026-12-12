@@ -25,6 +25,11 @@ async function collect(adapter, options) {
   for await (const chunk of adapter.stream(options)) chunks.push(chunk);
   return chunks;
 }
+function assertRouting({ headers, body }, expected) {
+  assert.equal(body.prompt_cache_key, expected);
+  assert.equal(headers["session-id"], expected);
+  assert.equal(headers["x-client-request-id"], expected);
+}
 async function rejected(promise) { try { await promise; } catch (error) { return error; } throw new Error("expected a failure"); }
 
 async function make(options = {}, login = {}) {
@@ -62,7 +67,38 @@ test("request: one Responses request in the subscription wire format, with the l
   assert.equal(body.instructions, "be brief");
   assert.deepEqual(body.input, [{ role: "user", content: [{ type: "input_text", text: "hi" }] }]);
   assert.deepEqual(body.reasoning, { effort: "high", summary: "auto" });
-  assert.equal(body.prompt_cache_key, "sess-1");
+  assertRouting(fake.seen.requests[0], "sess-1");
+});
+
+test("request: one adapter keeps conversations isolated even when their first 64 characters match", { skip }, async () => {
+  const { adapter, fake } = await make();
+  const prefix = "s".repeat(64);
+  async function keyFor(sessionId) {
+    const chunks = await collect(adapter, request({ sessionId }));
+    assert.equal(chunks.at(-1).reason.kind, "stop");
+    const seen = fake.seen.requests.at(-1);
+    const key = seen.body.prompt_cache_key;
+    assert.match(key, /^[!-~]{1,64}$/);
+    assertRouting(seen, key);
+    return key;
+  }
+  assert.equal(await keyFor(prefix), prefix);
+  const first = await keyFor(prefix + "-a");
+  const second = await keyFor(prefix + "-b");
+  assert.equal(new Set([prefix, first, second]).size, 3);
+  assert.equal(await keyFor(prefix + "-a"), first);
+  assert.notEqual(await keyFor(first), first, "a literal session ID cannot claim another session's derived key");
+  const unicode = await keyFor("session-世界");
+  assert.equal(await keyFor("session-世界"), unicode);
+});
+
+test("request: a missing or blank session never inherits routing from another conversation", { skip }, async () => {
+  const { adapter, fake } = await make();
+  for (const sessionId of ["a", undefined, "", "  ", "b", "a"]) {
+    await collect(adapter, request({ sessionId }));
+    assertRouting(fake.seen.requests.at(-1), sessionId?.trim() || undefined);
+  }
+  assert.equal(fake.seen.requests.length, 6);
 });
 
 test("request: without an effort none is sent, so the model's own default applies; an effort the backend does not report is refused", { skip }, async () => {
@@ -139,26 +175,52 @@ function run(args, cwd, env) {
   });
 }
 
-test("dsh headless --patch: a model on the route answers a task, a tool call is run by the harness, and usage is reported", { skip }, async () => {
+async function runToolTurns(api) {
   const dir = home();
   const work = home();
   const target = join(work, "made.txt");
-  const { access } = writeLogin(dir);
-  const fake = await backend({ replies: [toolEvents("write", { file_path: target, content: "written by the harness\n" }), textEvents("created")] });
-  const seam = join(dir, "seam.yml");
-  writeFileSync(seam, JSON.stringify([{ id: "steak-codex-route", config: { baseUrl: fake.baseUrl, tokenUrl: fake.tokenUrl, home: dir } }]));
-  const result = await run(["run", "--json", "--patch", seam, "--model", `${PROVIDER_ID}/row-a`, "create the file"], work, { PATH: process.env.PATH, HOME: process.env.HOME, DSH_HOME: join(dir, ".dsh-home") });
+  const fake = await backend({ replies: [
+    toolEvents("write", { file_path: target, content: "written by the harness\n" }),
+    toolEvents("read", { file_path: target }, 2),
+    textEvents("created"),
+  ] });
+  const env = { PATH: process.env.PATH, HOME: dir, DSH_HOME: join(dir, ".dsh-home") };
+  const route = [];
+  let access;
+  if (api === "openai-responses") {
+    access = "loopback-fixture-key";
+    env.FIXTURE_KEY = access;
+    route.push("--model", "fixture/row-a", "--api", api, "--base-url", fake.baseUrl + "/codex", "--key-env", "FIXTURE_KEY");
+  } else {
+    access = writeLogin(dir).access;
+    const seam = join(dir, "seam.yml");
+    writeFileSync(seam, JSON.stringify([{ id: "steak-codex-route", config: { baseUrl: fake.baseUrl, tokenUrl: fake.tokenUrl, home: dir } }]));
+    route.push("--patch", seam, "--model", `${PROVIDER_ID}/row-a`);
+  }
+  const result = await run(["run", "--json", ...route, "create and read the file"], work, env);
   assert.equal(result.status, 0, result.stderr + result.stdout.slice(-800));
   const events = result.stdout.split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l));
   const final = events.find((e) => e.type === "final");
   assert.equal(final.reason.kind, "completed");
   assert.equal(final.text, "created");
   assert.equal(readFileSync(target, "utf8"), "written by the harness\n");
-  assert.equal(fake.seen.requests.length, 2, "one request per harness turn: the tool call, then the answer");
-  for (const seen of fake.seen.requests) assert.equal(seen.headers.authorization, `Bearer ${access}`);
+  const sessionId = events.find((e) => e.type === "session").sessionId;
+  assert.ok(sessionId);
+  assert.equal(fake.seen.requests.length, 3, "write, read, then answer");
+  for (const seen of fake.seen.requests) {
+    assert.equal(seen.headers.authorization, `Bearer ${access}`);
+    assertRouting(seen, sessionId);
+  }
   const second = fake.seen.requests[1].body.input;
   assert.ok(second.some((item) => item.type === "function_call" && item.name === "write"));
   assert.ok(second.some((item) => item.type === "function_call_output"));
+  const outputs = fake.seen.requests[2].body.input.filter((item) => item.type === "function_call_output");
+  assert.deepEqual(outputs.map((item) => item.call_id), ["call_1", "call_2"]);
+  assert.match(JSON.stringify(outputs[1].output), /written by the harness/);
   assert.ok(fake.seen.requests[0].body.tools.some((tool) => tool.name === "write" && tool.parameters), "the harness's tools go out as function tools");
   assert.equal((result.stdout + result.stderr).includes(access), false, "the token is never printed");
-});
+}
+
+for (const api of [PROVIDER_ID, "openai-responses"]) {
+  test(`dsh headless: ${api} keeps the session key and headers across two real tool turns`, { skip }, () => runToolTurns(api));
+}
