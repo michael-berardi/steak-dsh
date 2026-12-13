@@ -13,7 +13,15 @@ Steak DSH tells you when a newer stable release exists and updates in one comman
 
 ## The notice
 
-After the session, on stderr, at most once a day per version:
+In `tui` and `chat`, whenever a newer non-skipped release is available, Steak DSH shows a single non-blocking update line directly above the prompt:
+
+```
+↑ Update available: Steak DSH 0.23.0 (you have 0.22.0) · run /update
+```
+
+Type `/update` inside the session to close the TUI cleanly and run the verified updater directly in the same terminal (or `/update check`, `/update skip`, `/update auto on|off|status`).
+
+After a session ends without updating or skipping, on stderr, at most once a day per version:
 
 ```
 steak-dsh 0.19.0 available (you have 0.18.0) · run: steak-dsh update

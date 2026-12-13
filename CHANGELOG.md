@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.23.0 - 2026-12-13
+
+- **In-TUI update banner and seamless `/update` command (`lib/update.js`, `lib/tui/screen.js`, `lib/tui/state.js`, `lib/tui/app.js`, `lib/tui/index.js`, `lib/chat.js`, `lib/main.js`, `docs/updates.md`).** In `tui` and `chat`, whenever a newer non-skipped release is available, Steak DSH shows a non-blocking update banner (`↑ Update available: Steak DSH <new> (you have <cur>) · run /update`) directly above the status band and prompt composer. Running `/update` inside a session cleanly exits the TUI and runs the verified updater directly in the same terminal (`/update check`, `/update skip`, and `/update auto on|off|status` also work in-session).
+- **Distinct DSH session keys across Codex tool turns and resumes (`codex/adapter.js`).** Keeps separate DSH session keys across Codex tool turns and resumed conversations.
+
 ## 0.22.0 - 2026-12-03
 
 Todo, finish guard and subagent audit, including use as a Steak Pi USAP worker.

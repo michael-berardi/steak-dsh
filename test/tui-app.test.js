@@ -36,11 +36,11 @@ function fakeTty({ columns = 80, rows = 24 } = {}) {
   return { stdin, stdout };
 }
 
-async function boot(scenario, { mode = "none", size, mainScreen } = {}) {
+async function boot(scenario, { mode = "none", size, mainScreen, updates, env, rootDir } = {}) {
   const fake = makeFakeDsh(scenario);
   const { stdin, stdout } = fakeTty(size);
   const c = new Controller({ bin: fake.bin, args: ["--profile", "sdk"], options: OPTIONS, cwd: process.cwd(), env: fake.env, timing: { killGraceMs: 300, shutdownGraceMs: 1500 } });
-  const app = new TerminalApp({ controller: c, stdin, stdout, theme: createTheme({ mode }), mainScreen });
+  const app = new TerminalApp({ controller: c, stdin, stdout, theme: createTheme({ mode }), mainScreen, updates, env: env ?? fake.env, rootDir });
   const done = app.run();
   await until(() => c.state.childAlive && c.state.phase === "ready" && c.child && fake.received("initialize").length > 0, "ready");
   const text = () => app.last.map((l) => stripAnsi(l).trimEnd());
@@ -320,4 +320,49 @@ test("tuiCommand reads the host variables: main screen, and a transcript file wi
   assert.deepEqual(header, { type: "session", version: 3, id, cwd: process.cwd() });
   assert.deepEqual(rest, []);
   rmSync(dir, { recursive: true, force: true });
+});
+
+test("update banner renders directly above the status band and composer, and /update skip & /update work seamlessly", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "steak-dsh-tui-upd-"));
+  try {
+    const env = { HOME: dir, XDG_CACHE_HOME: join(dir, "cache"), DSH_HOME: join(dir, "dsh") };
+    let suppressed = false;
+    let requested = null;
+    const info = { current: "0.22.0", latest: "0.23.0", kind: "installer", command: "steak-dsh update", action: "run /update" };
+    const updates = {
+      onUpdate(fn) { fn(info); return () => {}; },
+      suppressNotice() { suppressed = true; },
+      requestUpdate(args = []) { suppressed = true; requested = args; },
+    };
+
+    // 1. Banner renders above band & composer, and /update skip clears it + writes skip to cache
+    const t = await boot({}, { updates, env, size: { columns: 100, rows: 24 } });
+    await until(() => t.text().some((l) => l.includes("Update available: Steak DSH 0.23.0")), "update banner drawn");
+    const lines = t.text();
+    const bannerRow = lines.findIndex((l) => l.includes("Update available: Steak DSH 0.23.0"));
+    const bandRow = lines.findIndex((l) => l.includes("example-model-1"));
+    const editorRow = lines.findIndex((l) => l.includes("╰─"));
+    assert.ok(bannerRow >= 0 && bandRow > bannerRow && editorRow > bandRow, `expected banner above band & editor:\n${lines.join("\n")}`);
+    assert.match(lines[bannerRow], /\(you have 0\.22\.0\) · run \/update/);
+
+    t.send("/update skip\r");
+    await until(() => !t.text().some((l) => l.includes("Update available: Steak DSH 0.23.0")), "banner cleared after skip");
+    assert.equal(suppressed, true);
+    const cache = JSON.parse(readFileSync(join(dir, "cache", "steak-dsh", "update.json"), "utf8"));
+    assert.equal(cache.skip, "0.23.0");
+    t.send("\x04");
+    assert.equal(await t.done, 0);
+
+    // 2. /update on an installer-managed copy requests update and quits cleanly with exit code 0
+    suppressed = false;
+    requested = null;
+    const t2 = await boot({}, { updates, env, size: { columns: 100, rows: 24 } });
+    await until(() => t2.text().some((l) => l.includes("Update available: Steak DSH 0.23.0")), "update banner drawn on t2");
+    t2.send("/update\r");
+    assert.equal(await t2.done, 0);
+    assert.deepEqual(requested, []);
+    assert.equal(suppressed, true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
