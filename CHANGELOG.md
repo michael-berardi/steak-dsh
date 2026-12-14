@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.24.0 - 2026-12-13
+
+- **UltraCompress deterministic compaction and automatic topic-shift auto-compress (`plugins/ultracompress.js`, `cordis.patch.yml`, `agy/plugin.js`, `agy/acp/adapter.js`).** Replaces LLM compaction summaries with local zero-LLM UltraCompress VCC briefs, automatically compresses unrelated prior context on task shift via `ultracompress auto-compress` (V6.1 tuned defaults), and resets stateful AGY ACP sessions on compaction summaries.
+- **Shorten hold-delete input clear threshold to 1.3 s (`lib/tui/editor.js`).** Reduced `HOLD_DELETE_CLEAR_MS` from 1.5 s to 1.3 s.
+
 ## 0.23.0 - 2026-12-13
 
 - **In-TUI update banner and seamless `/update` command (`lib/update.js`, `lib/tui/screen.js`, `lib/tui/state.js`, `lib/tui/app.js`, `lib/tui/index.js`, `lib/chat.js`, `lib/main.js`, `docs/updates.md`).** In `tui` and `chat`, whenever a newer non-skipped release is available, Steak DSH shows a non-blocking update banner (`↑ Update available: Steak DSH <new> (you have <cur>) · run /update`) directly above the status band and prompt composer. Running `/update` inside a session cleanly exits the TUI and runs the verified updater directly in the same terminal (`/update check`, `/update skip`, and `/update auto on|off|status` also work in-session).

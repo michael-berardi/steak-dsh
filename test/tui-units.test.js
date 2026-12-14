@@ -331,12 +331,12 @@ test("editor: paste is inserted verbatim, with newlines, control bytes removed, 
   assert.equal(e.row, 3);
 });
 
-test("editor: holding Backspace for 1.5 s clears the whole input; a slow tap does not", () => {
+test("editor: holding Backspace for 1.3 s clears the whole input; a slow tap does not", () => {
   let t = 0;
   const e = new Editor({ now: () => t });
   type(e, "x".repeat(40));
   for (t = 0; t < HOLD_DELETE_CLEAR_MS; t += 50) e.handle(key("backspace"));
-  assert.ok(e.text.length > 0, "not yet cleared before 1.5 s");
+  assert.ok(e.text.length > 0, "not yet cleared before 1.3 s");
   t = HOLD_DELETE_CLEAR_MS;
   e.handle(key("backspace"));
   assert.equal(e.text, "");

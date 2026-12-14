@@ -14,11 +14,18 @@ const CATALOG_TTL_MS = 5 * 60_000;
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]*$/;
 const DEFAULT_KEY = "agy-acp-default";
 
-/** The prompt for this turn: the newest user message, checked by the same rules as the headless route. */
-export function promptText(messages) {
-  const last = [...(messages ?? [])].reverse().find((message) => message?.role === "user");
-  if (!last) throw new AgyError("agy ACP history must end in a user message", CODES.BAD_REQUEST);
-  return buildPrompt([last]).prompt;
+/** The prompt for this turn: the newest user message (plus a leading compact checkpoint when starting fresh). */
+export function promptText(messages, { includeCheckpoint = false } = {}) {
+  const list = messages ?? [];
+  const lastIdx = list.findLastIndex((message) => message?.role === "user");
+  if (lastIdx < 0) throw new AgyError("agy ACP history must end in a user message", CODES.BAD_REQUEST);
+  if (includeCheckpoint && lastIdx > 0) {
+    const prev = list[lastIdx - 1];
+    if (prev?.role === "user" && prev?.source?.kind === "compact-checkpoint") {
+      return `${buildPrompt([prev]).prompt}\n\n---\n\n${buildPrompt([list[lastIdx]]).prompt}`;
+    }
+  }
+  return buildPrompt([list[lastIdx]]).prompt;
 }
 
 /** DSH tool result messages -> parked MCP calls in this session. Returns the call ids that were completed. */
@@ -172,7 +179,7 @@ export function createAcpAdapter(harness, { env = () => process.env, timeoutMs, 
         session.bridge.setTools(options.tools);
         const delivered = toolResults(session, options.messages);
         if (!delivered.length && !session.promptPromise) {
-          session.sendPrompt(promptText(options.messages), { signal });
+          session.sendPrompt(promptText(options.messages, { includeCheckpoint: !lastAssistant }), { signal });
         } else if (!delivered.length && session.promptPromise) {
           // The tool result was not recognised: refuse instead of replaying a tool call twice.
           throw new AgyError("agy ACP has a tool call in flight; no matching harness tool result was found", CODES.ACP_PROTOCOL);

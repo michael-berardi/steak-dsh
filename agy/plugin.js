@@ -19,8 +19,13 @@ export function apply(ctx, config = {}) {
   const envTimeout = Number(process.env.STEAK_DSH_AGY_TIMEOUT_MS);
   const note = (message) => process.stderr.write(`${message}\n`);
   const adapter = createTransport(harness, { env, timeoutMs: Number.isFinite(envTimeout) && envTimeout > 0 ? envTimeout : timeoutMs, report: note });
+  const unsubCompact = typeof ctx.on === "function"
+    ? ctx.on("session/event", (session, event) => {
+        if (event?.type === "compaction/summary") void adapter.reset(session?.id);
+      })
+    : undefined;
   ctx.effect(() => {
     const unregister = ctx.llm.registerAdapter([PROVIDER_ID], adapter);
-    return () => { unregister?.(); void adapter.close(); };
+    return () => { unsubCompact?.(); unregister?.(); void adapter.close(); };
   }, "steak-agy.registerAdapter()");
 }

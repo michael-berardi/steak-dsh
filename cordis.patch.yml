@@ -43,6 +43,10 @@
       name: ./plugins/finish-guard.js
       config:
         maxPushes: 3
+    # UltraCompress deterministic zero-LLM compaction and automatic topic-shift auto-compress.
+    - id: steak-ultracompress
+      name: ./plugins/ultracompress.js
+      config: {}
     - id: steak-verify-after-edit
       name: ./plugins/verify-after-edit.js
       config: {}
