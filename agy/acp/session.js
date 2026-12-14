@@ -240,11 +240,11 @@ export class AcpSession {
   }
 
   /** The harness ran the tool; hand the MCP tools/call its result (or error) and let the ACP turn continue. */
-  deliverToolResult(id, text, isError) {
+  deliverToolResult(id, text, isError, images = []) {
     const call = this.parked.get(id);
     if (!call) return false;
     this.parked.delete(id);
-    call.resolve({ text: String(text ?? ""), isError: Boolean(isError) });
+    call.resolve({ text: String(text ?? ""), isError: Boolean(isError), ...(Array.isArray(images) && images.length ? { images } : {}) });
     return true;
   }
 
@@ -253,14 +253,20 @@ export class AcpSession {
     this.parked.clear();
   }
 
-  sendPrompt(text, { signal } = {}) {
+  sendPrompt(text, { signal, images = [] } = {}) {
     if (this.promptPromise) throw new AgyError("agy ACP already has a prompt in flight", CODES.ACP_PROTOCOL);
     signal?.addEventListener("abort", () => {
       if (!this.closed) this.rpc.notify("session/cancel", { sessionId: this.sessionId });
     }, { once: true });
+    const prompt = [{ type: "text", text }];
+    for (const img of Array.isArray(images) ? images : []) {
+      if (img && typeof img.data === "string" && img.data) {
+        prompt.push({ type: "image", data: img.data, mimeType: img.mimeType || img.mime || "image/png" });
+      }
+    }
     this.promptPromise = this.rpc.request("session/prompt", {
       sessionId: this.sessionId,
-      prompt: [{ type: "text", text }],
+      prompt,
     }, { signal }).then(
       (result) => { this.promptPromise = undefined; this.events.push({ kind: "done", result }); },
       (error) => { this.promptPromise = undefined; this.events.push({ kind: "error", error: acpError(error, { model: this.model }) }); },

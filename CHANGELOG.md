@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.25.0 (2026-12-14)
+
+- **Lazy `tool-todo` alongside subagents via `more_tools` (`cordis.patch.yml`, `long.patch.yml`, `plugins/more-tools.js`).** Disables `tool-todo` by default so normal turns pay zero todo schema tokens; `more_tools` enables `tool-todo` together with the delegation tools on demand (and `--long` still preloads all of them).
+- **Antigravity ACP hardening (`agy/acp/bridge.js`, `agy/acp/session.js`, `agy/acp/adapter.js`).** Caps non-error MCP tool text to `9,800` UTF-8 bytes (below `agy`'s 10 KiB spill cliff), caps shell/bash timeouts to `165 s` with schema `maximum: 165` (below `agy`'s 180 s MCP deadline), forwards user/tool images natively in `session/prompt` and MCP `tools/call`, and advertises `capabilities.tools.listChanged: true` with SSE `notifications/tools/list_changed` so `more_tools` activates mid-turn on `agy acp` without restarting the session.
+
 ## 0.24.0 - 2026-12-13
 
 - **UltraCompress deterministic compaction and automatic topic-shift auto-compress (`plugins/ultracompress.js`, `cordis.patch.yml`, `agy/plugin.js`, `agy/acp/adapter.js`).** Replaces LLM compaction summaries with local zero-LLM UltraCompress VCC briefs, automatically compresses unrelated prior context on task shift via `ultracompress auto-compress` (V6.1 tuned defaults), and resets stateful AGY ACP sessions on compaction summaries.

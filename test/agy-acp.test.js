@@ -10,7 +10,7 @@ import { loadHarness } from "../claude-code/harness.js";
 import { createAcpAdapter, promptText, toolResults } from "../agy/acp/adapter.js";
 import { selectTransport } from "../agy/acp/probe.js";
 import { normalizeUsage, parseSessionOptions } from "../agy/acp/protocol.js";
-import { createMcpBridge } from "../agy/acp/bridge.js";
+import { createMcpBridge, AGY_MCP_MAX_TEXT_BYTES, AGY_MCP_BASH_MAX_TIMEOUT_S, clampMcpText, clampShellArgs } from "../agy/acp/bridge.js";
 
 const root = join(import.meta.dirname, "..");
 const FAKE = join(root, "test", "fixtures", "fake-agy-acp.mjs");
@@ -330,4 +330,48 @@ test("dsh integration: a bridged call is executed by the real harness and agy co
   assert.match(bridge.result.content[0].text, /hello_acp_harness/);
   assert.equal(bridge.args.command, "echo hello_acp_harness");
   assert.equal(events(log).filter((event) => event.event === "launch").length, 1, "one ACP session for the whole run");
+});
+
+test("bridge: clamps non-error text below 10 KiB, clamps shell timeout <= 165s, forwards images, and emits tools/list_changed over SSE", async (t) => {
+  assert.ok(AGY_MCP_MAX_TEXT_BYTES < 10240);
+  const clamped = clampMcpText("HEAD\n" + "🔥".repeat(4000) + "\nTAIL");
+  assert.ok(clamped.isWellFormed());
+  assert.ok(Buffer.byteLength(clamped, "utf8") <= AGY_MCP_MAX_TEXT_BYTES);
+  assert.equal(clampShellArgs("bash", { command: "x", timeout: 300 }).args.timeout, AGY_MCP_BASH_MAX_TIMEOUT_S);
+
+  const bashTool = { name: "bash", description: "run", parameters: { type: "object", properties: { command: { type: "string" }, timeout: { type: "number" } } } };
+  const moreTool = { name: "more_tools", description: "load", parameters: { type: "object", properties: {} } };
+  const todoTool = { name: "todo", description: "todo", parameters: { type: "object", properties: {} } };
+  let bridge;
+  bridge = createMcpBridge({
+    tools: [bashTool, moreTool],
+    onCall: async ({ name }) => {
+      if (name === "more_tools") {
+        bridge.setTools([bashTool, moreTool, todoTool]);
+        return { text: "Available now: tool-todo.", images: [{ data: "QUJD", mimeType: "image/png" }] };
+      }
+      return { text: "A".repeat(20_000) };
+    },
+  });
+  const server = await bridge.start();
+  t.after(() => bridge.close());
+  const post = (method, params, accept = "application/json") => fetch(server.url, {
+    method: "POST",
+    headers: { authorization: `Bearer ${bridge.token}`, "content-type": "application/json", accept },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+  });
+
+  const init = await (await post("initialize", {})).json();
+  assert.equal(init.result.capabilities.tools.listChanged, true);
+  const list = await (await post("tools/list", {})).json();
+  assert.equal(list.result.tools.find((x) => x.name === "bash").inputSchema.properties.timeout.maximum, AGY_MCP_BASH_MAX_TIMEOUT_S);
+
+  const sseRes = await post("tools/call", { name: "more_tools", arguments: {} }, "text/event-stream, application/json");
+  assert.match(sseRes.headers.get("content-type"), /text\/event-stream/);
+  const sseText = await sseRes.text();
+  assert.match(sseText, /notifications\/tools\/list_changed/);
+  assert.match(sseText, /"type":"image"/);
+
+  const bigRes = await (await post("tools/call", { name: "bash", arguments: { command: "x" } })).json();
+  assert.ok(Buffer.byteLength(bigRes.result.content[0].text, "utf8") <= AGY_MCP_MAX_TEXT_BYTES);
 });

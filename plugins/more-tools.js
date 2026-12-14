@@ -15,10 +15,11 @@ export const DEFAULT_ROWS = [
   "tool-subagent-fork",
   "tool-subagent-control",
   "tool-working-directory",
+  "tool-todo",
   // Long work returns big tool results more often: keep more of them inline, as the long-work profile does.
   { id: "spill-policy", config: { maxInlineTokens: 12500 } },
 ];
-const DESCRIPTION = "Add the subagent, fork, follow-up and working-directory tools for long or delegating work. Available from your next step.";
+const DESCRIPTION = "Add the subagent, fork, follow-up, todo plan and working-directory tools for long or delegating work. Available next step.";
 
 /** A row is an id, or { id, config }: the config is merged into the row's own config when the row is switched on. */
 const rowId = (row) => (typeof row === "string" ? row : row.id);

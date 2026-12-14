@@ -29,6 +29,23 @@ export function promptText(messages, { includeCheckpoint = false } = {}) {
 }
 
 /** DSH tool result messages -> parked MCP calls in this session. Returns the call ids that were completed. */
+function extractImages(content) {
+  if (!Array.isArray(content)) return [];
+  const out = [];
+  for (const block of content) {
+    if (block?.type === "image" && typeof block.data === "string" && block.data) {
+      out.push({ data: block.data, mimeType: block.mimeType || block.mime || "image/png" });
+    }
+  }
+  return out;
+}
+
+export function promptImages(messages) {
+  const list = messages ?? [];
+  const lastIdx = list.findLastIndex((message) => message?.role === "user");
+  return lastIdx < 0 ? [] : extractImages(list[lastIdx]?.content);
+}
+
 export function toolResults(session, messages) {
   const delivered = [];
   for (const message of messages ?? []) {
@@ -38,7 +55,8 @@ export function toolResults(session, messages) {
     const text = (Array.isArray(message.content) ? message.content : [])
       .map((block) => (block?.type === "text" ? block.text ?? "" : "")).join("")
       || (typeof message.content === "string" ? message.content : "");
-    if (session.deliverToolResult(id, text, message.isError === true)) delivered.push(id);
+    const images = extractImages(message.content);
+    if (session.deliverToolResult(id, text, message.isError === true, images)) delivered.push(id);
   }
   return delivered;
 }
@@ -179,7 +197,7 @@ export function createAcpAdapter(harness, { env = () => process.env, timeoutMs, 
         session.bridge.setTools(options.tools);
         const delivered = toolResults(session, options.messages);
         if (!delivered.length && !session.promptPromise) {
-          session.sendPrompt(promptText(options.messages, { includeCheckpoint: !lastAssistant }), { signal });
+          session.sendPrompt(promptText(options.messages, { includeCheckpoint: !lastAssistant }), { signal, images: promptImages(options.messages) });
         } else if (!delivered.length && session.promptPromise) {
           // The tool result was not recognised: refuse instead of replaying a tool call twice.
           throw new AgyError("agy ACP has a tool call in flight; no matching harness tool result was found", CODES.ACP_PROTOCOL);

@@ -38,6 +38,7 @@ test("the default rows are the four delegation tools (including subagent fork) p
     "tool-subagent-fork",
     "tool-subagent-control",
     "tool-working-directory",
+    "tool-todo",
     "spill-policy",
   ]);
 });
@@ -170,13 +171,13 @@ test("scripted model: the default bundle offers more_tools, and calling it adds 
   const second = names(requests[1]);
   for (const heavy of ["subagent", "subagent_fork", "working_directory", "send_message", "list_agents", "interrupt_agent"]) assert.ok(second.includes(heavy), `${heavy} is in the request after more_tools`);
   const result = requests[2].body.messages.filter((m) => m.role === "tool").map((m) => m.content).join("\n");
-  assert.match(result, /Available now: tool-subagent, tool-subagent-fork, tool-subagent-control, tool-working-directory/);
+  assert.match(result, /Available now: tool-subagent, tool-subagent-fork, tool-subagent-control, tool-working-directory, tool-todo/);
   assert.ok(!names(requests[2]).includes("goal") && !names(requests[2]).includes("workflow"), "goal and workflow tools stay off");
 });
 
 test("scripted model: a one-shot task never pays for the delegation tools", { skip: !hasDsh }, async () => {
   const [first, ...rest] = await runDsh([{ text: "ok" }], [join(root, "cordis.patch.yml")]);
-  assert.equal(names(first).length, 14, "13 default tools plus more_tools");
+  assert.equal(names(first).length, 13, "12 default tools plus more_tools (todo is lazy too)");
   assert.equal(rest.length, 0);
 });
 

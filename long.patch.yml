@@ -12,6 +12,8 @@
   disabled: false
 - id: tool-working-directory
   disabled: false
+- id: tool-todo
+  disabled: false
 
 # An oversized tool result keeps its head and tail inline and a path to the full text.
 - id: spill-policy
