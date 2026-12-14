@@ -1,17 +1,20 @@
 # Steak DSH
 
-[![Release](https://img.shields.io/github/v/release/michael-berardi/steak-dsh)](https://github.com/michael-berardi/steak-dsh/releases/latest)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)](#install)
+[![Latest release](https://img.shields.io/github/v/release/michael-berardi/steak-dsh?style=flat-square&label=release)](https://github.com/michael-berardi/steak-dsh/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
+[![Node: 22+](https://img.shields.io/badge/node-22%2B-339933?style=flat-square&logo=node.js&logoColor=white)](package.json)
+[![Dependencies](https://img.shields.io/badge/dependencies-0-555?style=flat-square)](package.json)
+
+**One-shot coding tasks on DeepSeek Harness for less — with edit checks, owned paths, and model flags.**
+
+[Install](#install) · [Use](#use) · [Local models](#local-models) · [Benchmarks](#recorded-benchmarks) · [Privacy](#privacy)
 
 A plugin bundle and launcher for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)
 (`dsh`), for coding tasks in the terminal. It adds model flags, checks after edits,
 file-edit boundaries and a smaller default tool inventory. The launcher leaves your existing profiles alone.
 Node 22+, no runtime npm dependencies, MIT licensed. By [Pareto Cybernetics](https://paretocybernetics.com).
 
-By default, the agent runs commands with full access to your machine and never stops to ask, so long coding sessions can finish while you are away.
-Use `--permission workspace-write` or `--permission read-only` to request a sandbox.
-Owned paths restrict file tools, not shell commands; add `--no-shell` when that boundary matters (it also turns off verify-after-edit unless `--verify` names the command).
+> **Permissions note:** By default, the agent runs commands with full access to your machine and never stops to ask, so long coding sessions can finish while you are away. Use `--permission workspace-write` or `--permission read-only` to request a sandbox. Owned paths restrict file tools, not shell commands; add `--no-shell` when that boundary matters (it also turns off verify-after-edit unless `--verify` names the command).
 
 ## Install
 
@@ -244,6 +247,8 @@ Steak DSH cost 0.54 times stock DSH (0.45 to 0.67) and was cheaper in 32 of 40 p
 Reproduce with `pb harness --model deepseek --harnesses dsh,steak-dsh --reps 2`. These tasks are short and
 do not establish large-project performance. The earlier 0.1.0 result files were removed as superseded.
 
+If Steak DSH lowered your cost per coding task on `dsh`, starring the repo helps other developers find it. Rough edges → [open an issue](https://github.com/michael-berardi/steak-dsh/issues).
+
 ## Development
 
 No dependency install or compilation is needed:
@@ -255,4 +260,8 @@ python3 benchmarks/selftest.py
 
 See [contributing](CONTRIBUTING.md) and [changelog](CHANGELOG.md).
 
-Part of [Pareto Cybernetics](https://paretocybernetics.com): free, private, open-source tools for working with AI agents.
+---
+
+**Works well with** [ParetoBench](https://github.com/michael-berardi/paretobench) (harness benchmarks) · [Gauss](https://github.com/michael-berardi/gauss) (minimal harness) · [Steak Pi](https://github.com/michael-berardi/steak-pi) (Pi plugin) · [All projects →](https://github.com/michael-berardi)
+
+Part of [Pareto Cybernetics](https://paretocybernetics.com/projects/steak-dsh/): free, private, open-source tools for working with AI agents.
