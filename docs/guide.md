@@ -200,24 +200,25 @@ for the trust boundary. `steak-dsh --help` is the flag reference.
 
 ## Recorded benchmarks
 
-Measured 2026-12-22 with [ParetoBench](https://github.com/michael-berardi/paretobench) on **Steak DSH 0.25.0**
-against stock DeepSeek Harness 0.2.2-rc.1 on DeepSeek V4.1 Flash (OpenRouter route, per-token prices): 20 small
+Measured 2026-12-23 with [ParetoBench](https://github.com/michael-berardi/paretobench) on **Steak DSH 0.25.0**
+against stock DeepSeek Harness 0.3.0-rc.4 on DeepSeek V4.1 Flash (OpenRouter route, per-token prices): 20 small
 Python tasks, two repeats, hidden deterministic checkers, paired on (task, repeat), 200 runs across five harnesses.
-Every run was correct. The Mac was busy with other work, so read the times as indicative.
+Every run was correct. Steak DSH ran on DeepSeek Harness 0.2.2-rc.1, the version it is made for. Three models were
+measured at the same time on one Mac, so read the times as rough.
 
 | Harness | Correct | Cost per run | Median time | Cost vs stock DSH (95%) | Time vs stock DSH (95%) |
 |---|---|---|---|---|---|
-| DeepSeek Harness 0.2.2-rc.1 (stock) | 40/40 | $0.00094 | 13.4 s | 1.00 | 1.00 |
-| Gauss 2.1.24 | 40/40 | $0.00050 | 6.8 s | 0.53 (0.41 to 0.67) | 0.57 (0.50 to 0.64) |
-| Pi 1.0.4 (stock) | 40/40 | $0.00077 | 9.6 s | 0.82 (0.72 to 0.95) | 0.84 (0.74 to 0.93) |
-| Steak DSH 0.25.0 | 40/40 | $0.00071 | 12.3 s | 0.76 (0.65 to 0.87) | 0.94 (0.86 to 1.03) |
-| Steak Pi 0.54.3 | 40/40 | $0.00067 | 11.3 s | 0.72 (0.60 to 0.86) | 0.97 (0.89 to 1.07) |
+| DeepSeek Harness 0.3.0-rc.4 (stock) | 40/40 | $0.00099 | 10.8 s | 1.00 | 1.00 |
+| Gauss 2.1.27 | 40/40 | $0.00042 | 6.2 s | 0.42 (0.35 to 0.50) | 0.61 (0.55 to 0.67) |
+| Pi 1.11.0 (stock) | 40/40 | $0.00061 | 8.2 s | 0.61 (0.52 to 0.73) | 0.72 (0.64 to 0.82) |
+| Steak DSH 0.25.0 | 40/40 | $0.00069 | 9.9 s | 0.69 (0.64 to 0.76) | 0.87 (0.82 to 0.93) |
+| Steak Pi 0.54.7 | 40/40 | $0.00054 | 7.2 s | 0.55 (0.44 to 0.69) | 0.75 (0.62 to 0.92) |
 
-Steak DSH cost 0.76 times stock DSH (0.65 to 0.87) and was cheaper in 31 of 40 pairs. Two earlier runs of the same release gave 0.67
-(0.61 to 0.75) and 0.88 (0.70 to 1.06), so expect the saving to vary. Rows and write-up:
-[ParetoBench `2026-12-22-harness-deepseek-short`](https://github.com/michael-berardi/paretobench/tree/main/benchmarks/2026-12-22-harness-deepseek-short).
+Steak DSH cost 0.69 times stock DSH (0.64 to 0.76) and was cheaper in 37 of 40 pairs. Three earlier runs of the same release,
+against DeepSeek Harness 0.2.2-rc.1, gave 0.67, 0.76 and 0.88, so expect the saving to vary. Rows and write-up:
+[ParetoBench `2026-12-23-harness-deepseek-short`](https://github.com/michael-berardi/paretobench/tree/main/benchmarks/2026-12-23-harness-deepseek-short).
 Reproduce with `pb harness --model deepseek --harnesses dsh,steak-dsh --reps 2`. These tasks are short and
-do not establish large-project performance. The earlier 0.1.0 result files were removed as superseded.
+do not establish large-project performance.
 
 ## Development
 

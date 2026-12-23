@@ -4,7 +4,7 @@ Steak DSH makes [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harne
 
 [Website](https://paretocybernetics.com/projects/steak-dsh/) · [Guide](docs/guide.md) · [Releases](https://github.com/michael-berardi/steak-dsh/releases) · [Changelog](CHANGELOG.md)
 
-On 20 small coding tasks, it cost 24% less than DeepSeek Harness on its own, and both solved every task. [See the numbers](#what-it-costs)
+On 20 small coding tasks, it cost 31% less than DeepSeek Harness on its own, and both solved every task. [See the numbers](#what-it-costs)
 
 It can also run your tests after each edit, limit which folders the agent may edit, and switch models with one option.
 
@@ -52,10 +52,10 @@ We ran 20 small coding tasks twice each with DeepSeek V4.1 Flash. Both agents so
 
 | | Cost per task | Typical time |
 |---|---:|---:|
-| DeepSeek Harness 0.2.2-rc.1 | $0.00094 | 13.4 s |
-| Steak DSH 0.25.0 | $0.00071 | 12.3 s |
+| DeepSeek Harness 0.3.0-rc.4 | $0.00099 | 10.8 s |
+| Steak DSH 0.25.0 | $0.00069 | 9.9 s |
 
-That is 24% less. Two other runs came out 33% and 12% lower, so expect the saving to vary. The tasks are short and do not show how it does on a large project. Measured on December 22, 2026. [All results](docs/guide.md#recorded-benchmarks)
+That is 31% less. Three earlier runs, against the version before, came out 33%, 24% and 12% lower, so expect the saving to vary. The tasks are short and do not show how it does on a large project. Measured on December 23, 2026. [All results](docs/guide.md#recorded-benchmarks)
 
 ## Privacy
 
