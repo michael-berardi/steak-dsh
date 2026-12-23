@@ -4,7 +4,9 @@ Steak DSH makes [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harne
 
 [Website](https://paretocybernetics.com/projects/steak-dsh/) · [Guide](docs/guide.md) · [Releases](https://github.com/michael-berardi/steak-dsh/releases) · [Changelog](CHANGELOG.md)
 
-It can run your tests after each edit, limit which folders the agent may edit, and switch models with one option.
+On 20 small coding tasks, it cost 24% less than DeepSeek Harness on its own, and both solved every task. [See the numbers](#what-it-costs)
+
+It can also run your tests after each edit, limit which folders the agent may edit, and switch models with one option.
 
 > **Permissions:** By default, the agent runs commands with full access to your machine and never stops to ask, so long coding sessions can finish while you are away. Add `--permission workspace-write` or `--permission read-only` to limit it. With an Antigravity model, [Antigravity's own permissions](docs/guide.md#use) can apply instead.
 
