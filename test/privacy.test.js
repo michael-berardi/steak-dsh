@@ -164,7 +164,7 @@ test("README Privacy stays short and true; PRIVACY.md carries the detail", () =>
   const text = section[1];
   assert.match(text, /\[PRIVACY\.md\]\(PRIVACY\.md\)/, "links to PRIVACY.md");
   assert.match(text, /no telemetry/i);
-  assert.match(text, /one anonymous GET a day/, "names the daily update check");
+  assert.match(text, /look for a new version at most once a day, anonymously/, "names the daily update check");
   assert.match(text, /STEAK_DSH_NO_UPDATE_CHECK=1/, "names the opt-out");
 
   const privacy = readFileSync(join(root, "PRIVACY.md"), "utf8");
