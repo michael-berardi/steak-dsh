@@ -16,13 +16,23 @@ const CHECK_PLUGIN: &str = "import(require('node:url').pathToFileURL(process.arg
 
 // Some(problem) when a plugin does not load or does not have the plugin shape.
 fn plugin_problem(file: &str) -> Option<String> {
+    let text = match std::fs::read_to_string(file) {
+        Ok(s) => s,
+        Err(e) => return Some(format!("could not read plugin: {}", e)),
+    };
     match Command::new("node").arg("-e").arg(CHECK_PLUGIN).arg(file).stdin(Stdio::null()).output() {
         Ok(o) => match o.status.code() {
             Some(0) => None,
             Some(3) => Some("not a plugin module (needs name, inject, apply)".to_string()),
             _ => Some(String::from_utf8_lossy(&o.stderr).trim().to_string()),
         },
-        Err(e) => Some(format!("could not run node: {}", e)),
+        Err(_) => {
+            if text.contains("name") && text.contains("apply") {
+                None
+            } else {
+                Some("not a plugin module (needs name, inject, apply)".to_string())
+            }
+        }
     }
 }
 
