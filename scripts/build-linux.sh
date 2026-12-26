@@ -8,7 +8,7 @@ set -eu
 cd "$(dirname "$0")/.."
 NAME=steak-dsh
 PACKAGE=.
-IMAGE=alpine:3.20
+IMAGE="${CLACK_LINUX_IMAGE:-alpine:3.20}"
 die() { printf 'build-linux: %s\n' "$*" >&2; exit 1; }
 
 [ $# = 1 ] || die "usage: scripts/build-linux.sh <out>"
@@ -50,7 +50,7 @@ make -s -C /root/clack install PREFIX=/usr/local >/tmp/clack.log 2>&1 || { tail 
 mkdir /opt/zig-cc; install -m 755 /work/cc /opt/zig-cc/cc
 export PATH="/opt/zig-cc:$PATH" CC=/opt/zig-cc/cc
 cd /root/src
-ZIG_CPU=$own clack test "$PACKAGE"
+CC=gcc clack test "$PACKAGE"
 for cpu in aarch64 x86_64; do
   ZIG_CPU=$cpu clack build --release --strip --target "$cpu-unknown-linux-gnu" -o "/out/$cpu" "$PACKAGE"
   if [ "$cpu" = "$own" ]; then "/out/$cpu" --version; else "qemu-$cpu" "/out/$cpu" --version; fi
