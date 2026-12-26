@@ -2,7 +2,7 @@
 # Tests for the one-step installers, against a local release folder served over HTTP.
 # Covers: macOS (this machine), Linux (ubuntu:24.04 container, both dsh branches), and install.ps1
 # under PowerShell 7 in the mcr.microsoft.com/powershell container (no Node in that image: the
-# script fetching Node itself is part of what is tested). Needs: docker, python3, node, shellcheck, network.
+# script fetching Node itself is part of what is tested). Needs: linack or docker, python3, node, shellcheck, network.
 # Usage: scripts/test-install.sh          (commit first: build-release.sh builds from a clean tree)
 # STEAK_DSH_TEST_SKIP=mac,linux,pwsh skips sections; STEAK_DSH_TEST_PORT sets the server port.
 set -euo pipefail
@@ -11,6 +11,9 @@ ROOT=$PWD
 WORK="$ROOT/.scratch/install-tests"
 PORT="${STEAK_DSH_TEST_PORT:-18637}"
 BASE="http://127.0.0.1:$PORT"
+# Linux containers run in Linack microVMs when linack is installed, else in Docker. CONTAINER_ENGINE=docker|linack chooses.
+ENGINE="${CONTAINER_ENGINE:-}"
+if [ -z "$ENGINE" ]; then ENGINE=docker; ! command -v linack >/dev/null 2>&1 || ENGINE=linack; fi
 DOCKER_BASE="http://host.docker.internal:$PORT"
 SKIP=",${STEAK_DSH_TEST_SKIP:-},"
 VERSION=$(sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([^"]*\)".*/\1/p' package.json | head -n 1)
@@ -156,7 +159,7 @@ fi
 # ---------------------------------------------------------------- Linux containers
 if [[ "$SKIP" != *,linux,* ]]; then
   say "Linux branch A: ubuntu:24.04, no Node, no dsh (installer fetches both)"
-  docker run --rm --name steak-dsh-test-linux-a -v "$ROOT/scripts:/scripts:ro" -v "$npm_config_cache:/npmcache" \
+  "$ENGINE" run --rm --name steak-dsh-test-linux-a -v "$ROOT/scripts:/scripts:ro" -v "$npm_config_cache:/npmcache" \
     -e STEAK_DSH_RELEASE_BASE="$DOCKER_BASE/good" -e npm_config_cache=/npmcache \
     ubuntu:24.04 bash -c '
       set -e
@@ -184,7 +187,7 @@ if [[ "$SKIP" != *,linux,* ]]; then
   tail -6 "$WORK/logs/linux-a.log"
 
   say "Linux branch B: ubuntu:24.04 with Node 22 and dsh preinstalled"
-  docker run --rm --name steak-dsh-test-linux-b -v "$ROOT/scripts:/scripts:ro" -v "$npm_config_cache:/npmcache" \
+  "$ENGINE" run --rm --name steak-dsh-test-linux-b -v "$ROOT/scripts:/scripts:ro" -v "$npm_config_cache:/npmcache" \
     -e STEAK_DSH_RELEASE_BASE="$DOCKER_BASE/good" -e npm_config_cache=/npmcache \
     ubuntu:24.04 bash -c '
       set -e
@@ -216,8 +219,9 @@ if [[ "$SKIP" != *,pwsh,* ]]; then
   # mcr.microsoft.com/powershell has no arm64 variant on this host, so the image is ubuntu:24.04 plus Microsoft's
   # official PowerShell 7.4.6 tarball for the native CPU (arm64 or x64), built once from this recipe and tagged locally.
   PWSH_IMAGE="pwsh-install-test:7.4.6"
-  if ! docker image inspect "$PWSH_IMAGE" >/dev/null 2>&1; then
-    docker build -q -t "$PWSH_IMAGE" - >/dev/null <<'DOCKERFILE' || fail "cannot build the PowerShell 7.4.6 test image"
+  if [ "$ENGINE" = linack ] || ! "$ENGINE" image inspect "$PWSH_IMAGE" >/dev/null 2>&1; then
+    mkdir -p "$WORK/pwsh-image"
+    cat >"$WORK/pwsh-image/Dockerfile" <<'DOCKERFILE'
 FROM ubuntu:24.04
 RUN apt-get update -qq && apt-get install -y -qq ca-certificates curl libicu74 >/dev/null \
  && case "$(uname -m)" in aarch64) a=arm64 ;; x86_64) a=x64 ;; *) echo "unsupported CPU $(uname -m)" >&2; exit 1 ;; esac \
@@ -225,9 +229,10 @@ RUN apt-get update -qq && apt-get install -y -qq ca-certificates curl libicu74 >
  && mkdir -p /opt/powershell && tar -xzf /tmp/ps.tgz -C /opt/powershell && chmod +x /opt/powershell/pwsh \
  && ln -s /opt/powershell/pwsh /usr/bin/pwsh && rm /tmp/ps.tgz
 DOCKERFILE
+    "$ENGINE" build -t "$PWSH_IMAGE" "$WORK/pwsh-image" >/dev/null || fail "cannot build the PowerShell 7.4.6 test image"
   fi
   # shellcheck disable=SC2016  # single quotes are deliberate: this is PowerShell, not shell
-  docker run --rm --name steak-dsh-test-pwsh -v "$ROOT/scripts:/scripts:ro" -v "$npm_config_cache:/npmcache" \
+  "$ENGINE" run --rm --name steak-dsh-test-pwsh -v "$ROOT/scripts:/scripts:ro" -v "$npm_config_cache:/npmcache" \
     -e STEAK_DSH_RELEASE_BASE="$DOCKER_BASE/good" -e npm_config_cache=/npmcache \
     "$PWSH_IMAGE" pwsh -NoProfile -Command '
       $ErrorActionPreference = "Stop"
@@ -287,7 +292,7 @@ DOCKERFILE
   say "pwsh: PSScriptAnalyzer (skipped when it does not install quickly)"
   TIMEOUT_CMD=$(command -v timeout || command -v gtimeout || true)
   # shellcheck disable=SC2016  # single quotes are deliberate: this is PowerShell, not shell
-  if ${TIMEOUT_CMD:+$TIMEOUT_CMD 300} docker run --rm --name steak-dsh-test-psanalyzer -v "$ROOT/scripts:/scripts:ro" "$PWSH_IMAGE" \
+  if ${TIMEOUT_CMD:+$TIMEOUT_CMD 300} "$ENGINE" run --rm --name steak-dsh-test-psanalyzer -v "$ROOT/scripts:/scripts:ro" "$PWSH_IMAGE" \
     pwsh -NoProfile -Command '
       Install-Module PSScriptAnalyzer -Force -Scope CurrentUser -ErrorAction Stop
       $r = Invoke-ScriptAnalyzer -Path /scripts/install.ps1
