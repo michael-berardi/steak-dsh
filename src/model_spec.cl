@@ -20,7 +20,9 @@ pub fn parse_model_spec(raw: &str) -> Option<ModelSpec> {
     if model.starts_with("/") || model.ends_with("/") {
         return None;
     }
-    Some(ModelSpec { provider, model, spec })
+    Some(ModelSpec {
+        provider, model, spec
+    })
 }
 
 #[test]

@@ -14,17 +14,25 @@ mod tui;
 mod update;
 
 use std::io::Read;
-use crate::args::{parse_options, Options, REMOVED_ROUTE};
-use crate::sys::{Fail, VERSION};
+use crate::args:: {
+    parse_options, Options, REMOVED_ROUTE
+};
+use crate::sys:: {
+    Fail, VERSION
+};
 
 const HELP: &str = include_str!("help.txt");
 
 extern "C" {
     #[axiom]
     #[link_name("signal")]
-    fn c_signal(sig: i32, handler: fn(i32)) -> usize;
+    fn c_signal(sig: i32, handler: fn (i32)) -> usize;
 }
-fn on_signal(sig: i32) { sys::GOT.store(sig, std::sync::atomic::Ordering::SeqCst); }
+
+fn on_signal(sig: i32) {
+    sys::GOT.store(sig, std::sync::atomic::Ordering::SeqCst);
+}
+
 pub fn install_handlers() {
     unsafe {
         c_signal(1, on_signal);
@@ -35,7 +43,9 @@ pub fn install_handlers() {
 }
 
 fn route_checks(o: &Options) -> Result<(), Fail> {
-    if o.provider.clone().unwrap_or_default() == "antigravity" { return Err(sys::usage(REMOVED_ROUTE)); }
+    if o.provider.clone().unwrap_or_default() == "antigravity" {
+        return Err(sys::usage(REMOVED_ROUTE));
+    }
     if let Some(name) = &o.key_env {
         if sys::env(name).is_empty() && o.provider.clone().unwrap_or_default() != "local" {
             return Err(sys::usage(&format!("--key-env {} is unset or empty; export {} before running", name, name)));
@@ -54,15 +64,23 @@ fn session(command: &str, rest: &Vec<String>, root: &str) -> Result<i32, Fail> {
         let mut text = String::new();
         std::io::stdin().read_to_string(&mut text).map_err(|e| sys::usage(&format!("cannot read the task from stdin: {}", e)))?;
         let text = text.trim().to_string();
-        if text.is_empty() { return Err(sys::usage("run got an empty task on stdin")); }
+        if text.is_empty() {
+            return Err(sys::usage("run got an empty task on stdin"));
+        }
         task = vec![text];
     }
-    if command == "tui" && o.model.is_none() { return Err(sys::usage("tui needs --model <provider>/<model-id>: the SDK wire has to be told which model to run (chat and run use the profile default)")); }
-    if command == "tui" && o.json { return Err(sys::usage("--json applies to run only")); }
+    if command == "tui" && o.model.is_none() {
+        return Err(sys::usage("tui needs --model <provider>/<model-id>: the SDK wire has to be told which model to run (chat and run use the profile default)"));
+    }
+    if command == "tui" && o.json {
+        return Err(sys::usage("--json applies to run only"));
+    }
     let bin = dsh::resolve_dsh()?;
     dsh::warn_if_out_of_range(&bin, &dsh::version_of(&bin));
     let lease = local::ensure(&mut o)?;
-    if command != "run" { update::start_background(); }
+    if command != "run" {
+        update::start_background();
+    }
     let result = if command == "run" {
         run::run_command(&o, &task, root, &bin)
     } else if command == "chat" {
@@ -71,7 +89,9 @@ fn session(command: &str, rest: &Vec<String>, root: &str) -> Result<i32, Fail> {
         tui::tui_command(&o, root, &bin)
     };
     local::release(&lease);
-    let ok = match &result { Ok(code) => *code == 0, Err(_) => false };
+    let ok = match &result {
+        Ok(code) => *code == 0, Err(_) => false
+    };
     update::finish_session(root, ok);
     result
 }
@@ -79,7 +99,9 @@ fn session(command: &str, rest: &Vec<String>, root: &str) -> Result<i32, Fail> {
 fn dispatch(argv: &Vec<String>) -> Result<i32, Fail> {
     let command = argv.get(0).cloned().unwrap_or_default();
     let mut rest: Vec<String> = Vec::new();
-    for i in 1..argv.len() { rest.push(argv[i].clone()); }
+    for i in 1..argv.len() {
+        rest.push(argv[i].clone());
+    }
     let root = dsh::bundle_root();
     match command.as_str() {
         "--version" | "-v" => {
@@ -104,7 +126,9 @@ fn dispatch(argv: &Vec<String>) -> Result<i32, Fail> {
 fn main() {
     let mut argv: Vec<String> = Vec::new();
     for (i, a) in std::env::args().enumerate() {
-        if i > 0 { argv.push(a); }
+        if i > 0 {
+            argv.push(a);
+        }
     }
     let code = match dispatch(&argv) {
         Ok(c) => c,
@@ -118,13 +142,19 @@ fn main() {
 
 fn call(words: &str) -> i32 {
     let mut argv: Vec<String> = Vec::new();
-    for w in words.split_whitespace() { argv.push(w.to_string()); }
-    match dispatch(&argv) { Ok(c) => c, Err(f) => f.code }
+    for w in words.split_whitespace() {
+        argv.push(w.to_string());
+    }
+    match dispatch(&argv) {
+        Ok(c) => c, Err(f) => f.code
+    }
 }
 
 #[test]
 fn cli_exit_codes() {
-    for ok in ["--version", "--help", "help", ""] { assert_eq!(call(ok), 0); }
+    for ok in ["--version", "--help", "help", ""] {
+        assert_eq!(call(ok), 0);
+    }
     for bad in ["run --nope x", "run --model antigravity/m x", "chat extra", "tui", "local", "install --bad", "models --provider nope", "update --auto maybe", "update --bogus", "run --key-env STEAK_DSH_TEST_UNSET --model a/b --base-url https://x.test --api openai-completions x"] {
         assert_eq!(call(bad), 2);
     }

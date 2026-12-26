@@ -114,7 +114,11 @@ pub fn count_event(totals: &mut Totals, event: &serde_json::Value) {
 }
 
 pub fn summary_line(totals: &Totals, color: bool) -> String {
-    let s = if totals.turns == 1 { "" } else { "s" };
+    let s = if totals.turns == 1 {
+        ""
+    } else {
+        "s"
+    };
     paint(&format!("{} turn{}, {} tokens", totals.turns, s, totals.tokens), "\x1b[2m", color)
 }
 
@@ -123,7 +127,9 @@ fn renders_and_counts() {
     let call: serde_json::Value = serde_json::from_str("{\"type\":\"tool_call\",\"tool\":\"bash\",\"input\":{\"command\":\"ls   -l\"}}").unwrap();
     assert_eq!(render_event(&call, false)[0], "> bash: ls -l");
     let step: serde_json::Value = serde_json::from_str("{\"type\":\"status\",\"phase\":\"step_end\",\"usage\":{\"inputTokens\":2,\"outputTokens\":3}}").unwrap();
-    let mut t = Totals { turns: 1, tokens: 0 };
+    let mut t = Totals {
+        turns: 1, tokens: 0
+    };
     count_event(&mut t, &step);
     assert_eq!(summary_line(&t, false), "1 turn, 5 tokens");
 }

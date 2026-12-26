@@ -1,5 +1,7 @@
 // Flag parsing for run, chat and tui (port of lib/args.js). Errors are usage errors (exit 2).
-use crate::model_spec::{parse_model_spec, ModelSpec};
+use crate::model_spec:: {
+    parse_model_spec, ModelSpec
+};
 
 pub const REMOVED_ROUTE: &str = "the antigravity route was removed because Google's terms forbid third-party Antigravity OAuth; use --model agy/<id> (see README: Google Antigravity CLI)";
 
@@ -67,7 +69,11 @@ pub struct Parsed {
 pub fn parse_idle_timeout_sec(raw: &str, source: &str) -> Result<f64, String> {
     let text = raw.trim();
     let digits = text.chars().all(|c| c.is_ascii_digit() || c == '.');
-    let value = if digits && !text.ends_with(".") { text.parse::<f64>().unwrap_or(0.0) } else { 0.0 };
+    let value = if digits && !text.ends_with(".") {
+        text.parse::<f64>().unwrap_or(0.0)
+    } else {
+        0.0
+    };
     if !(value > 0.0 && value <= 2147483.0) {
         return Err(format!("{} must be a positive number of seconds (at most 2147483), got \"{}\"", source, raw));
     }
@@ -128,15 +134,38 @@ pub fn parse_options(argv: &Vec<String>, allow_task: bool, command: &str, env_id
             continue;
         }
         match arg.as_str() {
-            "--" => { positional = true; continue; }
-            "--no-shell" => { o.no_shell = true; continue; }
-            "--no-subagents" => { o.no_subagents = true; continue; }
-            "--no-finish-guard" => { o.no_finish_guard = true; continue; }
-            "--json" => { o.json = true; continue; }
-            "--stock" => { o.stock = true; continue; }
-            "--long" => { o.long = true; continue; }
+            "--" => {
+                positional = true;
+                continue;
+            }
+            "--no-shell" => {
+                o.no_shell = true;
+                continue;
+            }
+            "--no-subagents" => {
+                o.no_subagents = true;
+                continue;
+            }
+            "--no-finish-guard" => {
+                o.no_finish_guard = true;
+                continue;
+            }
+            "--json" => {
+                o.json = true;
+                continue;
+            }
+            "--stock" => {
+                o.stock = true;
+                continue;
+            }
+            "--long" => {
+                o.long = true;
+                continue;
+            }
             "--model" | "--base-url" | "--api" | "--key-env" | "--context-window" | "--effort" | "--compat" | "--permission" | "--approval-policy" | "--add-dir" | "--owned-path" | "--session-id" | "--patch" | "--verify" | "--idle-timeout" => {}
-            _ => { return Err(format!("unknown option {}", arg)); }
+            _ => {
+                return Err(format!("unknown option {}", arg));
+            }
         }
         if i >= argv.len() {
             return Err(format!("option {} needs a value", arg));
@@ -167,7 +196,11 @@ pub fn parse_options(argv: &Vec<String>, allow_task: bool, command: &str, env_id
                 o.key_env = Some(value);
             }
             "--context-window" => {
-                let n = if value.chars().all(|c| c.is_ascii_digit()) { value.parse::<u64>().unwrap_or(0) } else { 0 };
+                let n = if value.chars().all(|c| c.is_ascii_digit()) {
+                    value.parse::<u64>().unwrap_or(0)
+                } else {
+                    0
+                };
                 if n == 0 {
                     return Err(format!("--context-window must be a positive integer, got \"{}\"", value));
                 }
@@ -240,7 +273,9 @@ pub fn parse_options(argv: &Vec<String>, allow_task: bool, command: &str, env_id
     if allow_task && task.is_empty() {
         return Err("run needs a task: words, or - to read it from stdin".to_string());
     }
-    Ok(Parsed { options: o, task })
+    Ok(Parsed {
+        options: o, task
+    })
 }
 
 fn validate(o: &Options, wire_spelling: &str) -> Result<(), String> {

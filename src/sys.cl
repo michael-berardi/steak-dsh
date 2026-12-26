@@ -1,5 +1,7 @@
 // Small system helpers shared by the launcher: files, environment, signals, errors.
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::atomic:: {
+    AtomicI32, Ordering
+};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const DSH_RANGE: &str = ">=0.2.2-rc.1 <0.3.0";
@@ -11,8 +13,18 @@ pub struct Fail {
     pub code: i32,
     pub msg: String,
 }
-pub fn usage(msg: &str) -> Fail { Fail { code: 2, msg: msg.to_string() } }
-pub fn failed(msg: &str) -> Fail { Fail { code: 1, msg: msg.to_string() } }
+
+pub fn usage(msg: &str) -> Fail {
+    Fail {
+        code: 2, msg: msg.to_string()
+    }
+}
+
+pub fn failed(msg: &str) -> Fail {
+    Fail {
+        code: 1, msg: msg.to_string()
+    }
+}
 
 extern "C" {
     #[axiom]
@@ -22,27 +34,48 @@ extern "C" {
 pub static GOT: AtomicI32 = AtomicI32::new(0);
 
 // HUP, INT, QUIT and TERM are noted (handlers are set in main.cl) so children can be stopped and files removed.
-pub fn trap_signals() { crate::install_handlers(); }
-pub fn take_signal() -> i32 { GOT.swap(0, Ordering::SeqCst) }
-pub fn kill_group(pid: i32, sig: i32) {
-    if pid > 1 {
-        unsafe { kill(-pid, sig); }
-    }
-}
-pub fn pid_alive(pid: i32) -> bool {
-    pid > 0 && unsafe { kill(pid, 0) } == 0
+pub fn trap_signals() {
+    crate::install_handlers();
 }
 
-pub fn env(name: &str) -> String { std::env::var(name).unwrap_or_default() }
-pub fn home() -> String { env("HOME") }
+pub fn take_signal() -> i32 {
+    GOT.swap(0, Ordering::SeqCst)
+}
+
+pub fn kill_group(pid: i32, sig: i32) {
+    if pid > 1 {
+        unsafe {
+            kill(-pid, sig);
+        }
+    }
+}
+
+pub fn pid_alive(pid: i32) -> bool {
+    pid > 0 && unsafe {
+        kill(pid, 0)
+    } == 0
+}
+
+pub fn env(name: &str) -> String {
+    std::env::var(name).unwrap_or_default()
+}
+
+pub fn home() -> String {
+    env("HOME")
+}
+
 pub fn is_set(name: &str) -> bool {
     let v = env(name).trim().to_lowercase();
     !(v.is_empty() || v == "0" || v == "false" || v == "no")
 }
+
 pub fn now_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
-pub fn exists(path: &str) -> bool { std::path::Path::new(path).exists() }
+
+pub fn exists(path: &str) -> bool {
+    std::path::Path::new(path).exists()
+}
 
 pub fn is_executable(path: &str) -> bool {
     use std::os::unix::fs::PermissionsExt;
@@ -54,9 +87,13 @@ pub fn is_executable(path: &str) -> bool {
 
 pub fn which(name: &str) -> Option<String> {
     for dir in env("PATH").split(":") {
-        if dir.is_empty() { continue; }
+        if dir.is_empty() {
+            continue;
+        }
         let p = format!("{}/{}", dir, name);
-        if is_executable(&p) { return Some(p); }
+        if is_executable(&p) {
+            return Some(p);
+        }
     }
     None
 }
@@ -68,12 +105,14 @@ pub fn parent_of(path: &str) -> String {
         None => ".".to_string(),
     }
 }
+
 pub fn base_name(path: &str) -> String {
     match path.rfind('/') {
         Some(i) => path[i + 1..].to_string(),
         None => path.to_string(),
     }
 }
+
 pub fn real_path(path: &str) -> String {
     match std::fs::canonicalize(path) {
         Ok(p) => p.display().to_string(),

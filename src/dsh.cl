@@ -1,8 +1,14 @@
 // Finding the bundle root and dsh, the child environment, the compile cache, and the generated overlay.
 use crate::args::Options;
-use crate::overlay::{build_rows, sdk_permission_rows};
-use crate::semver::{parse_version, satisfies};
-use crate::sys::{self, Fail};
+use crate::overlay:: {
+    build_rows, sdk_permission_rows
+};
+use crate::semver:: {
+    parse_version, satisfies
+};
+use crate::sys:: {
+    self, Fail
+};
 
 const HINT: &str = "install it with: npm i -g @deepseek-ai/dsh";
 pub const HOST_ONLY_ENV: [&str; 3] = ["ULTRATERM_UI_TRANSCRIPT_FILE", "ULTRATERM_UI_SESSION_ID", "ULTRATERM_MAIN_SCREEN"];
@@ -12,11 +18,15 @@ const CACHE_MAX_FILES: usize = 4096;
 // STEAK_DSH_ROOT, else the first folder above the program that holds cordis.patch.yml, else the working folder.
 pub fn bundle_root() -> String {
     let set = sys::env("STEAK_DSH_ROOT");
-    if !set.is_empty() { return set; }
+    if !set.is_empty() {
+        return set;
+    }
     if let Ok(exe) = std::env::current_exe() {
         let mut dir = sys::parent_of(&sys::real_path(&exe.display().to_string()));
         for _ in 0..6 {
-            if sys::exists(&format!("{}/cordis.patch.yml", dir)) { return dir; }
+            if sys::exists(&format!("{}/cordis.patch.yml", dir)) {
+                return dir;
+            }
             dir = sys::parent_of(&dir);
         }
     }
@@ -26,12 +36,18 @@ pub fn bundle_root() -> String {
 pub fn resolve_dsh() -> Result<String, Fail> {
     let explicit = sys::env("STEAK_DSH_DSH_BIN");
     if !explicit.is_empty() {
-        if sys::is_executable(&explicit) { return Ok(explicit); }
-        return Err(Fail { code: 78, msg: format!("STEAK_DSH_DSH_BIN points at \"{}\", which is not an executable file; {}", explicit, HINT) });
+        if sys::is_executable(&explicit) {
+            return Ok(explicit);
+        }
+        return Err(Fail {
+            code: 78, msg: format!("STEAK_DSH_DSH_BIN points at \"{}\", which is not an executable file; {}", explicit, HINT)
+        });
     }
     match sys::which("dsh") {
         Some(p) => Ok(p),
-        None => Err(Fail { code: 78, msg: format!("dsh was not found on PATH; {} (or point STEAK_DSH_DSH_BIN at it)", HINT) }),
+        None => Err(Fail {
+            code: 78, msg: format!("dsh was not found on PATH; {} (or point STEAK_DSH_DSH_BIN at it)", HINT)
+        }),
     }
 }
 
@@ -41,7 +57,9 @@ fn packaged_version(bin: &str) -> Option<String> {
     for _ in 0..4 {
         if let Some(m) = sys::read_json(&format!("{}/package.json", dir)) {
             let v = sys::jstr(&m, "version");
-            if sys::jstr(&m, "name") == "@deepseek-ai/dsh" && parse_version(&v).is_some() { return Some(v); }
+            if sys::jstr(&m, "name") == "@deepseek-ai/dsh" && parse_version(&v).is_some() {
+                return Some(v);
+            }
             return None;
         }
         dir = sys::parent_of(&dir);
@@ -50,11 +68,19 @@ fn packaged_version(bin: &str) -> Option<String> {
 }
 
 pub fn version_of(bin: &str) -> Option<String> {
-    if let Some(v) = packaged_version(bin) { return Some(v); }
+    if let Some(v) = packaged_version(bin) {
+        return Some(v);
+    }
     let out = std::process::Command::new(bin).arg("--version").stdin(std::process::Stdio::null()).output().ok()?;
-    if out.status.code() != Some(0) { return None; }
+    if out.status.code() != Some(0) {
+        return None;
+    }
     let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    if parse_version(&text).is_some() { Some(text) } else { None }
+    if parse_version(&text).is_some() {
+        Some(text)
+    } else {
+        None
+    }
 }
 
 // One warning line, never fatal.
@@ -71,7 +97,9 @@ pub fn warn_if_out_of_range(bin: &str, version: &Option<String>) {
 
 // Telemetry off and host-app variables removed, for every child started after this.
 pub fn quiet_env() {
-    for name in HOST_ONLY_ENV { std::env::remove_var(name); }
+    for name in HOST_ONLY_ENV {
+        std::env::remove_var(name);
+    }
     std::env::set_var("DSH_TELEMETRY_MODE", "DISABLED");
     std::env::set_var("DO_NOT_TRACK", "1");
 }
@@ -80,7 +108,9 @@ fn walk(dir: &str, files: &mut Vec<String>, dirs: &mut Vec<String>) {
     for name in sys::list_dir(dir) {
         let full = format!("{}/{}", dir, name);
         // Symlinks are never followed or removed.
-        let Ok(meta) = std::fs::symlink_metadata(&full) else { continue; };
+        let Ok(meta) = std::fs::symlink_metadata(&full) else {
+            continue;
+        };
         if meta.is_dir() {
             dirs.push(full.clone());
             walk(&full, files, dirs);
@@ -106,26 +136,40 @@ pub fn prune_compile_cache(dir: &str) {
     let mut fresh: Vec<(u64, String)> = Vec::new();
     for f in &files {
         let age = age_secs(f);
-        if age > CACHE_TTL_SECS { let _ = std::fs::remove_file(f); } else { fresh.push((age, f.clone())); }
+        if age > CACHE_TTL_SECS {
+            let _ = std::fs::remove_file(f);
+        } else {
+            fresh.push((age, f.clone()));
+        }
     }
     if fresh.len() > CACHE_MAX_FILES {
         fresh.sort_by(|a, b| a.0.cmp(&b.0));
-        for item in &fresh[CACHE_MAX_FILES..] { let _ = std::fs::remove_file(&item.1); }
+        for item in &fresh[CACHE_MAX_FILES..] {
+            let _ = std::fs::remove_file(&item.1);
+        }
     }
     dirs.reverse();
     for d in &dirs {
-        if sys::list_dir(d).is_empty() && age_secs(d) >= 60 { let _ = std::fs::remove_dir(d); }
+        if sys::list_dir(d).is_empty() && age_secs(d) >= 60 {
+            let _ = std::fs::remove_dir(d);
+        }
     }
 }
 
 // Switch Node's compiled-code cache on for the harness (STEAK_DSH_COMPILE_CACHE=0 turns it off).
 pub fn launch_env() {
     quiet_env();
-    if sys::env("STEAK_DSH_COMPILE_CACHE") == "0" || !sys::env("NODE_COMPILE_CACHE").is_empty() { return; }
+    if sys::env("STEAK_DSH_COMPILE_CACHE") == "0" || !sys::env("NODE_COMPILE_CACHE").is_empty() {
+        return;
+    }
     let mut base = sys::env("XDG_CACHE_HOME");
-    if base.is_empty() { base = format!("{}/.cache", sys::home()); }
+    if base.is_empty() {
+        base = format!("{}/.cache", sys::home());
+    }
     let dir = format!("{}/steak-dsh/compile-cache", base);
-    if std::fs::create_dir_all(&dir).is_err() { return; }
+    if std::fs::create_dir_all(&dir).is_err() {
+        return;
+    }
     prune_compile_cache(&dir);
     std::env::set_var("NODE_COMPILE_CACHE", &dir);
 }
@@ -141,17 +185,27 @@ pub struct Overlay {
 
 fn render(o: &Options, root: &str, sdk: bool) -> Result<String, String> {
     let built = build_rows(o, root);
-    for note in &built.notes { eprintln!("steak-dsh: {}", note); }
+    for note in &built.notes {
+        eprintln!("steak-dsh: {}", note);
+    }
     let mut rows = built.rows;
-    if sdk { for r in sdk_permission_rows(o) { rows.push(r); } }
-    if rows.is_empty() { return Ok(String::new()); }
+    if sdk {
+        for r in sdk_permission_rows(o) {
+            rows.push(r);
+        }
+    }
+    if rows.is_empty() {
+        return Ok(String::new());
+    }
     // JSON is YAML, so the overlay needs no YAML writer.
     serde_json::to_string_pretty(&serde_json::Value::Array(rows)).map_err(|e| format!("cannot write the overlay: {}", e))
 }
 
 fn write_generated(text: &str) -> Result<String, String> {
     let mut tmp = sys::env("TMPDIR");
-    if tmp.is_empty() { tmp = "/tmp".to_string(); }
+    if tmp.is_empty() {
+        tmp = "/tmp".to_string();
+    }
     let dir = format!("{}/steak-dsh-{}-{}", tmp.trim_end_matches('/'), std::process::id(), sys::now_ms());
     std::fs::create_dir(&dir).map_err(|e| format!("cannot create {}: {}", dir, e))?;
     sys::set_mode(&dir, 0o700);
@@ -164,24 +218,42 @@ fn write_generated(text: &str) -> Result<String, String> {
 impl Overlay {
     pub fn new(o: &Options, root: &str, sdk: bool) -> Result<Overlay, String> {
         let mut base: Vec<String> = Vec::new();
-        if !o.stock { base.push(format!("{}/cordis.patch.yml", root)); }
-        if o.long { base.push(format!("{}/long.patch.yml", root)); }
+        if !o.stock {
+            base.push(format!("{}/cordis.patch.yml", root));
+        }
+        if o.long {
+            base.push(format!("{}/long.patch.yml", root));
+        }
         let text = render(o, root, sdk)?;
-        let generated = if text.is_empty() { String::new() } else { write_generated(&text)? };
-        Ok(Overlay { base, user: o.patches.clone(), text, generated, root: root.to_string(), sdk })
+        let generated = if text.is_empty() {
+            String::new()
+        } else {
+            write_generated(&text)?
+        };
+        Ok(Overlay {
+            base, user: o.patches.clone(), text, generated, root: root.to_string(), sdk
+        })
     }
 
     // The files to pass, rewriting a generated overlay a temp cleaner removed.
     pub fn files(&mut self) -> Result<Vec<String>, String> {
-        if !self.text.is_empty() && !sys::exists(&self.generated) { self.generated = write_generated(&self.text)?; }
+        if !self.text.is_empty() && !sys::exists(&self.generated) {
+            self.generated = write_generated(&self.text)?;
+        }
         let mut all: Vec<String> = Vec::new();
         for f in &self.base {
-            if !sys::exists(f) { return Err(format!("patch file {} no longer exists", f)); }
+            if !sys::exists(f) {
+                return Err(format!("patch file {} no longer exists", f));
+            }
             all.push(f.clone());
         }
-        if !self.generated.is_empty() { all.push(self.generated.clone()); }
+        if !self.generated.is_empty() {
+            all.push(self.generated.clone());
+        }
         for f in &self.user {
-            if !sys::exists(f) { return Err(format!("patch file {} no longer exists", f)); }
+            if !sys::exists(f) {
+                return Err(format!("patch file {} no longer exists", f));
+            }
             all.push(f.clone());
         }
         Ok(all)
@@ -192,7 +264,9 @@ impl Overlay {
         if text != self.text {
             self.cleanup();
             self.text = text;
-            if !self.text.is_empty() { self.generated = write_generated(&self.text)?; }
+            if !self.text.is_empty() {
+                self.generated = write_generated(&self.text)?;
+            }
         }
         let _ = self.files()?;
         Ok(())

@@ -1,13 +1,15 @@
 // The generated dsh overlay rows (port of lib/overlay.js). JSON is valid YAML, so JSON text is emitted.
 use crate::args::Options;
-use serde_json::{json, Value};
+use serde_json:: {
+    json, Value
+};
 
 // Compat switches dsh refuses on a declared gateway route; they are left out with a note.
 const WITHHELD_COMPAT: [&str; 14] = [
-    "sendSessionAffinityHeaders", "sessionAffinityFormat", "openRouterRouting", "vercelGatewayRouting", "zaiToolStream",
-    "supportsOpenAIGrammarTools", "supportsMidConvoSystemMessages", "supportsMidConvoToolAdditions",
-    "supportsMidConvoToolChanges", "supportsMidConvoEffort", "supportsAdditionalTools", "supportsToolSearch",
-    "supportsExplicitPromptCacheMode", "allowedFallbackModels",
+"sendSessionAffinityHeaders", "sessionAffinityFormat", "openRouterRouting", "vercelGatewayRouting", "zaiToolStream",
+"supportsOpenAIGrammarTools", "supportsMidConvoSystemMessages", "supportsMidConvoToolAdditions",
+"supportsMidConvoToolChanges", "supportsMidConvoEffort", "supportsAdditionalTools", "supportsToolSearch",
+"supportsExplicitPromptCacheMode", "allowedFallbackModels",
 ];
 
 pub struct Rows {
@@ -16,7 +18,9 @@ pub struct Rows {
 }
 
 fn disabled(id: &str) -> Value {
-    json!({ "id": id, "disabled": true })
+    json!( {
+        "id": id, "disabled": true
+    })
 }
 
 fn file_url(path: &str) -> String {
@@ -39,26 +43,30 @@ pub fn build_rows(o: &Options, root: &str) -> Rows {
     let model = o.model.clone().unwrap_or_default();
     let provider = o.provider.clone().unwrap_or_default();
     if o.base_url.is_some() {
-        let mut m = json!({ "id": model.clone() });
+        let mut m = json!( {
+            "id": model.clone()
+        });
         if let Some(n) = o.context_window {
             m["contextWindow"] = json!(n);
         }
         // A declared gateway model has no catalog entry, so dsh would refuse an effort it was not told about.
         if let Some(effort) = &o.effort {
             if effort != "off" {
-                let mut efforts = json!({ "off": null });
+                let mut efforts = json!( {
+                    "off": null
+                });
                 efforts[effort.as_str()] = json!(o.effort_wire.clone().unwrap_or(effort.clone()));
                 m["reasoningEfforts"] = efforts;
             }
         }
-        let mut route = json!({
+        let mut route = json!( {
             "apiKeyEnv": o.key_env.clone().unwrap_or_default(),
             "api": o.api.clone().unwrap_or_default(),
             "baseURL": o.base_url.clone().unwrap_or_default(),
             "models": [m],
         });
         if let Some(compat) = &o.compat {
-            let mut kept = json!({});
+            let mut kept = json!( {});
             let mut count = 0;
             let mut dropped: Vec<String> = Vec::new();
             if let Some(map) = compat.as_object() {
@@ -78,16 +86,24 @@ pub fn build_rows(o: &Options, root: &str) -> Rows {
                 notes.push(format!("compat {} cannot be set on a declared dsh route and was left out", dropped.join(", ")));
             }
         }
-        let mut providers = json!({});
+        let mut providers = json!( {});
         providers[provider.as_str()] = route;
-        rows.push(json!({ "id": "llm-pi-ai", "config": { "providers": providers } }));
+        rows.push(json!( {
+            "id": "llm-pi-ai", "config": {
+                "providers": providers
+            }
+        }));
     }
     if o.model.is_some() {
-        let mut config = json!({ "provider": provider.clone(), "model": model.clone() });
+        let mut config = json!( {
+            "provider": provider.clone(), "model": model.clone()
+        });
         if let Some(effort) = &o.effort {
             config["reasoningEffort"] = json!(effort.clone());
         }
-        rows.push(json!({ "id": "agent-default-model", "config": config }));
+        rows.push(json!( {
+            "id": "agent-default-model", "config": config
+        }));
     }
     if o.no_shell {
         for id in ["tool-bash", "tool-pwsh", "tool-jobs"] {
@@ -111,27 +127,61 @@ pub fn build_rows(o: &Options, root: &str) -> Rows {
     }
     if !o.owned_paths.is_empty() {
         let plugin = file_url(&format!("{}/plugins/owned-paths.js", root));
-        rows.push(json!({ "insert": [{ "id": "steak-owned-paths", "name": plugin, "config": { "paths": o.owned_paths.clone() } }] }));
+        rows.push(json!( {
+            "insert": [ {
+                "id": "steak-owned-paths", "name": plugin, "config": {
+                    "paths": o.owned_paths.clone()
+                }
+            }]
+        }));
     }
     if let Some(v) = &o.verify {
-        rows.push(json!({ "id": "steak-verify-after-edit", "config": { "command": v.clone() } }));
+        rows.push(json!( {
+            "id": "steak-verify-after-edit", "config": {
+                "command": v.clone()
+            }
+        }));
     }
-    Rows { rows, notes }
+    Rows {
+        rows, notes
+    }
 }
 
 // Permission rows for the SDK profile (tui): the chosen preset becomes the default.
 pub fn sdk_permission_rows(o: &Options) -> Vec<Value> {
-    let ask = if o.approval_policy == "ask" { "ask" } else { "never" };
+    let ask = if o.approval_policy == "ask" {
+        "ask"
+    } else {
+        "never"
+    };
     let preset = o.permission.clone();
-    let policy = if preset == "danger-full-access" { "never" } else { ask };
-    let presets = json!({
-        "read-only": { "sandbox": "read-only", "approval": ask },
-        "workspace-write": { "sandbox": "workspace-write", "approval": ask },
-        "danger-full-access": { "sandbox": "danger-full-access", "approval": "never" },
+    let policy = if preset == "danger-full-access" {
+        "never"
+    } else {
+        ask
+    };
+    let presets = json!( {
+        "read-only": {
+            "sandbox": "read-only", "approval": ask
+        },
+        "workspace-write": {
+            "sandbox": "workspace-write", "approval": ask
+        },
+        "danger-full-access": {
+            "sandbox": "danger-full-access", "approval": "never"
+        },
     });
     let mut rows: Vec<Value> = Vec::new();
-    rows.push(json!({ "id": "approval", "config": { "policy": policy } }));
-    rows.push(json!({ "id": "permission", "config": { "defaultPreset": preset, "presets": presets } }));
+    rows.push(json!( {
+        "id": "approval", "config": {
+            "policy": policy
+        }
+    }));
+    rows.push(json!( {
+        "id": "permission", "config": {
+            "defaultPreset": preset, "presets": presets
+        }
+    }));
     rows
 }
 
@@ -172,7 +222,9 @@ fn rows_and_args() {
     o.provider = Some("p".to_string());
     o.model = Some("m".to_string());
     o.base_url = Some("https://x.test".to_string());
-    o.compat = Some(json!({ "zaiToolStream": true, "a": 1 }));
+    o.compat = Some(json!( {
+        "zaiToolStream": true, "a": 1
+    }));
     o.no_shell = true;
     let r = build_rows(&o, "/r");
     assert_eq!(r.rows.len(), 6);
