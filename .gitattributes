@@ -1,0 +1,5 @@
+*.cl linguist-language=C
+plugins/** linguist-vendored
+claude-code/** linguist-vendored
+codex/** linguist-vendored
+agy/** linguist-vendored

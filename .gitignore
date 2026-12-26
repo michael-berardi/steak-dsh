@@ -8,3 +8,4 @@ work/
 *.log
 dist/
 .scratch/
+.clack-out/
