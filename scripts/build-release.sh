@@ -3,7 +3,7 @@
 #   steak-dsh.tar.gz   the package's shipped files (package.json "files" plus package.json itself)
 #   install.sh    the one-step installer
 #   SHA256SUMS    checksums of the two files above
-# The archive carries the native program for macOS and Linux (arm64, x86_64); building needs clack and Docker.
+# The archive carries the native program for macOS and Linux (arm64, x86_64); building needs Clack and either Linack or Docker.
 # Usage: scripts/build-release.sh [out-dir]   (run from a clean checkout of the release tag)
 set -eu
 cd "$(dirname "$0")/.."
