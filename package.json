@@ -1,6 +1,6 @@
 {
   "name": "steak-dsh",
-  "version": "0.25.0",
+  "version": "0.26.0",
   "description": "Steak DSH: a plugin bundle for DeepSeek Harness (dsh) with a finish guard, verify-after-edit, working rules and a leaner one-shot profile.",
   "license": "MIT",
   "author": "Pareto Cybernetics",
@@ -22,7 +22,6 @@
     "steak-dsh"
   ],
   "engines": {
-    "node": ">=22",
     "dsh": ">=0.2.2-rc.1 <0.3.0"
   },
   "files": [
@@ -32,7 +31,7 @@
     "codex",
     "agy",
     "bin",
-    "lib",
+    "host",
     "cordis.patch.yml",
     "long.patch.yml",
     "README.md",
@@ -40,9 +39,6 @@
     "CHANGELOG.md",
     "LICENSE"
   ],
-  "bin": {
-    "steak-dsh": "bin/steak-dsh"
-  },
   "exports": {
     "./package.json": "./package.json",
     "./plugins/*": "./plugins/*"
@@ -52,8 +48,5 @@
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
-  },
-  "scripts": {
-    "test": "node scripts/run-tests.mjs"
   }
 }

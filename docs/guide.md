@@ -10,16 +10,7 @@ macOS and Linux:
 curl -fsSL https://github.com/michael-berardi/steak-dsh/releases/latest/download/install.sh | sh
 ```
 
-Windows (PowerShell 5.1 or 7):
-
-```powershell
-irm https://github.com/michael-berardi/steak-dsh/releases/latest/download/install.ps1 | iex
-```
-
-The installer checks release SHA-256 checksums. It uses an existing Node 22+ and dsh,
-or installs private copies; it also attempts to add the bundle to the `headless`
-profile. If that profile step fails, the launcher still works.
-The supported dsh range is `>=0.2.2-rc.1 <0.3.0`.
+The installer checks release SHA-256 checksums, keeps an existing dsh, and fetches what dsh needs to run when it is missing. There is no native Windows build; 0.25.0 is the last release for Windows.
 
 Files live under `~/.steak-dsh`, commands under `~/.local/bin`. On Windows both live
 under `%LOCALAPPDATA%\steak-dsh`. No sudo is needed. Follow the printed PATH instruction
@@ -36,26 +27,7 @@ Overrides: `STEAK_DSH_HOME`, `STEAK_DSH_BIN_DIR`,
 To remove it, delete the install directory, its command shims and `~/.cache/steak-dsh`, then run
 `dsh plugin --profile headless remove steak-dsh` if you added the profile bundle.
 
-Already have Node and a supported dsh? Install only the launcher:
-
-```sh
-npm i -g github:michael-berardi/steak-dsh#v0.22.0
-```
-
-Or add only the plugin to a profile:
-
-```sh
-dsh plugin --profile headless add github:michael-berardi/steak-dsh#v0.22.0
-```
-
-### From source
-
-With Node 22+ and a supported dsh installed:
-
-```sh
-git clone https://github.com/michael-berardi/steak-dsh.git
-npm install -g ./steak-dsh
-```
+To build from a checkout, with Clack 0.10.0 and a supported dsh installed: `clack build --release --strict .`, then run `bin/steak-dsh`.
 
 ## Use
 
@@ -71,7 +43,7 @@ steak-dsh --help
 `STEAK_DSH_IDLE_TIMEOUT_SEC`) with `run --json` to abort stalled streams (paused while a
 `tool_call` awaits its `tool_result`), reap the child process group cleanly, emit a final
 `stalled-stream` NDJSON/stderr cause, and exit `124`. `chat` is line-based; `tui` is
-full-screen and requires `--model`. Both `chat` and `tui` support `/model <provider>/<model-id>`
+interactive and requires `--model`. Both `chat` and `tui` support `/model <provider>/<model-id>`
 to switch models in place while keeping the same session id. Only the TUI can answer approval
 prompts; `run` and `chat` refuse requests needing approval even with `--approval-policy ask`.
 `--add-dir` does not work over the TUI's SDK connection.

@@ -5,7 +5,8 @@ Issues and focused pull requests are welcome.
 ```sh
 git clone https://github.com/michael-berardi/steak-dsh.git
 cd steak-dsh
-npm test                      # Node 22 or newer, no dependencies to install
+clack test .                  # the launcher (Clack 0.10.0)
+node scripts/run-tests.mjs    # the plugins dsh loads
 python3 benchmarks/selftest.py     # every benchmark task: check fails untouched, passes on the reference solution
 ```
 

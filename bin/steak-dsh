@@ -1,10 +1,10 @@
-#!/usr/bin/env node
-import { main } from "../lib/main.js";
-
-main(process.argv.slice(2)).then(
-  (code) => process.exit(code ?? 0),
-  (error) => {
-    process.stderr.write(`steak-dsh: ${error?.message ?? error}\n`);
-    process.exit(error?.exitCode ?? 1);
-  },
-);
+#!/bin/sh
+# Starts the native Steak DSH program for this machine (a release), or the local build (a source checkout).
+here=$(dirname "$0")
+case "$(uname -s)" in Darwin) os=darwin ;; Linux) os=linux ;; *) os=unsupported ;; esac
+case "$(uname -m)" in arm64|aarch64) arch=arm64 ;; *) arch=x86_64 ;; esac
+for program in "$here/native/$os-$arch/steak-dsh" "$here/../.clack-out/steak-dsh"; do
+  [ -x "$program" ] && exec "$program" "$@"
+done
+echo "steak-dsh: no native program for $os-$arch; in a source checkout run: clack build --release --strict ." >&2
+exit 78

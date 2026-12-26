@@ -1,8 +1,9 @@
 #!/bin/sh
 # Builds the download assets for the current commit into <out> (default dist/release):
 #   steak-dsh.tar.gz   the package's shipped files (package.json "files" plus package.json itself)
-#   install.sh, install.ps1   the one-step installers
-#   SHA256SUMS    checksums of the three files above
+#   install.sh    the one-step installer
+#   SHA256SUMS    checksums of the two files above
+# The archive carries the native program for macOS and Linux (arm64, x86_64); building needs clack and Docker.
 # Usage: scripts/build-release.sh [out-dir]   (run from a clean checkout of the release tag)
 set -eu
 cd "$(dirname "$0")/.."
@@ -22,9 +23,8 @@ rm -rf "$OUT"; mkdir -p "$OUT"
 stage=$(mktemp -d "${TMPDIR:-/tmp}/steak-dsh-build.XXXXXX"); trap 'rm -rf "$stage"' EXIT
 # Exactly what npm would ship: the "files" list in package.json, plus package.json itself. The list is read from
 # package.json so a newly shipped file (0.2.0 added long.patch.yml) can never be left out of the archive.
-command -v node >/dev/null 2>&1 || { echo "build-release: needs node to read the files list from package.json" >&2; exit 1; }
-node -e 'const f = require("./package.json").files; if (!Array.isArray(f) || f.length === 0) process.exit(1); process.stdout.write(f.join("\n") + "\n")' > "$stage.files" \
-  || { echo "build-release: package.json has no files list" >&2; exit 1; }
+sed -n '/"files": \[/,/\]/p' package.json | sed -n 's/^ *"\([^"]*\)",\{0,1\}$/\1/p' > "$stage.files"
+[ -s "$stage.files" ] || { echo "build-release: package.json has no files list" >&2; exit 1; }
 set -- package.json
 while IFS= read -r entry; do set -- "$@" "$entry"; done < "$stage.files"
 rm -f "$stage.files"
@@ -32,6 +32,16 @@ git archive --format=tar HEAD -- "$@" | tar -x -C "$stage" || { echo "build-rele
 for entry in "$@"; do
   [ -e "$stage/$entry" ] || { echo "build-release: $entry is in the package.json files list but missing from HEAD" >&2; exit 1; }
 done
+# The native programs.
+for pair in arm64:aarch64-apple-darwin x86_64:x86_64-apple-darwin; do
+  dir="$stage/bin/native/darwin-${pair%%:*}"; mkdir -p "$dir"
+  clack build --release --strict --target "${pair#*:}" -o "$dir/steak-dsh" .
+done
+sh scripts/build-linux.sh "$stage.linux"
+for arch in arm64 x86_64; do
+  mkdir -p "$stage/bin/native/linux-$arch"; cp "$stage.linux/$arch/steak-dsh" "$stage/bin/native/linux-$arch/"
+done
+rm -rf "$stage.linux"
 # Deterministic: sorted names, fixed owner and times.
 ( cd "$stage" && find . -mindepth 1 | LC_ALL=C sort | sed 's|^\./||' > "$stage.list" )
 if tar --version 2>/dev/null | grep -qi gnu; then
@@ -45,6 +55,6 @@ else
   rm -f "$stage.tar"
 fi
 rm -f "$stage.list"
-cp scripts/install.sh scripts/install.ps1 "$OUT/"
-( cd "$OUT" && if command -v sha256sum >/dev/null 2>&1; then sha256sum steak-dsh.tar.gz install.sh install.ps1; else shasum -a 256 steak-dsh.tar.gz install.sh install.ps1; fi > SHA256SUMS )
+cp scripts/install.sh "$OUT/"
+( cd "$OUT" && if command -v sha256sum >/dev/null 2>&1; then sha256sum steak-dsh.tar.gz install.sh; else shasum -a 256 steak-dsh.tar.gz install.sh; fi > SHA256SUMS )
 echo "built $OUT for $commit"; ls -l "$OUT"

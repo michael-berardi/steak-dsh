@@ -1,6 +1,6 @@
 #!/bin/sh
 # Steak DSH installer for macOS and Linux:  curl -fsSL https://github.com/michael-berardi/steak-dsh/releases/latest/download/install.sh | sh
-# One step, whole bundle: checks the release SHA-256, installs Steak DSH, brings Node 22+ when missing (official build,
+# One step, whole bundle: checks the release SHA-256, installs Steak DSH, brings the Node runtime dsh needs when missing (official build,
 # kept in Steak DSH's own folder), installs DeepSeek Harness (dsh) when missing, adds the bundle to the dsh "headless"
 # profile, and puts `steak-dsh` on your PATH. Nothing global, no sudo, no shell profile edits. Re-running upgrades.
 # Layout: $STEAK_DSH_HOME/app/current -> release-<version>/, plus node/, dsh/ and tools/ only when they were fetched.
@@ -95,7 +95,7 @@ elif [ -x "$HOME_DIR/node/bin/node" ] && node_ok "$HOME_DIR/node/bin/node"; then
   NODE_BIN="$HOME_DIR/node/bin/node"; NODE_PRIVATE=1
 else
   ls /lib/ld-musl-* >/dev/null 2>&1 && die "this system uses musl (Alpine): install Node 22+ with its package manager (apk add nodejs npm), then run this again"
-  case "$(uname -s)" in Darwin) os=darwin ;; Linux) os=linux ;; *) die "unsupported system $(uname -s); on Windows use install.ps1" ;; esac
+  case "$(uname -s)" in Darwin) os=darwin ;; Linux) os=linux ;; *) die "unsupported system $(uname -s); macOS and Linux only" ;; esac
   case "$(uname -m)" in x86_64|amd64) arch=x64 ;; arm64|aarch64) arch=arm64 ;; *) die "unsupported CPU $(uname -m)" ;; esac
   say "Node $NODE_MIN_MAJOR or newer not found; fetching the official Node 22 LTS for $os-$arch..."
   nbase="https://nodejs.org/dist/latest-v22.x"
@@ -196,7 +196,7 @@ REL="$APP/release-$VERSION"
 if [ ! -d "$REL" ]; then
   say "Installing Steak DSH $VERSION..."
   rm -rf "$REL.tmp"; mv "$TMP/src" "$REL.tmp"
-  got=$("$NODE_BIN" "$REL.tmp/bin/steak-dsh" --version 2>&1 </dev/null) || { rm -rf "$REL.tmp"; die "the new copy does not start: $got"; }
+  got=$("$REL.tmp/bin/steak-dsh" --version 2>&1 </dev/null) || { rm -rf "$REL.tmp"; die "the new copy does not start: $got"; }
   case "$got" in "$VERSION"*) ;; *) rm -rf "$REL.tmp"; die "the new copy reports '$got', not $VERSION; nothing was changed" ;; esac
   mv "$REL.tmp" "$REL"
 else

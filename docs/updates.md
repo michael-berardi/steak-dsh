@@ -40,8 +40,7 @@ turn on automatic updates: steak-dsh update --auto on · skip: steak-dsh update 
 
 ## How it installs
 
-- **Installer copies** (`~/.steak-dsh/app/release-<version>`, on Windows under `%LOCALAPPDATA%\steak-dsh`): the new release's `install.sh` (`install.ps1` on Windows) and `SHA256SUMS` are downloaded into a temporary folder. The installer runs only if its SHA-256 matches, pinned to that version. It checks the archive's SHA-256 before unpacking, checks that the new copy starts, and then swaps the `current` link. The temporary folder is deleted after both success and failure.
-- **npm global copies** are upgraded with `npm i -g github:<owner>/<repo>#v<version>`, because npm owns those files.
+- **Installer copies** (`~/.steak-dsh/app/release-<version>`): the new release's `install.sh` and `SHA256SUMS` are downloaded into a temporary folder. The installer runs only if its SHA-256 matches, pinned to that version. It checks the archive's SHA-256 before unpacking, checks that the new copy starts, and then swaps the `current` link. The temporary folder is deleted after both success and failure.
 - **Source checkouts** are never changed: `update` prints `git -C <checkout> pull`.
 - A running session is never touched. The new version applies on the next launch.
 - With automatic updates on, the session that finds a release starts the same install when it ends, as a detached, low-priority process. Its log is `$DSH_HOME/steak-dsh/logs/update.log`: one file, only the last install, at most 256 KB. If the install fails, the cause is kept, and the next session shows the notice with that cause.

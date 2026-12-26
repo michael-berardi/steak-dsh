@@ -1,0 +1,43 @@
+One profile, no modes: the delegation tools arrive when the model calls more_tools; --long only preloads them.
+
+usage:
+  steak-dsh run [options] <task... | ->   one headless task, then exit (also the default: steak-dsh <task...>)
+  steak-dsh chat [options]                line-based terminal chat (/exit, /new, /model <p>/<m>, Ctrl-C cancels a turn)
+  steak-dsh tui [options]                 interactive terminal UI (needs --model; /model <p>/<m>, /new, /exit, /<command>,
+                                          Esc interrupts, Ctrl-C clears or quits)
+  steak-dsh models [--json] [--provider <name>]
+                                          list what the claude-code, openai-codex and agy routes offer right now
+  steak-dsh install [--profile <name>]    add this bundle to a dsh profile (default: headless)
+  steak-dsh doctor                        check dsh, the bundle and the plugins
+  steak-dsh update [--check | --skip | --auto on|off|status | --rollback]
+                                          install the newest release, or report (--check exits 0 current, 10 newer,
+                                          1 failed), skip it, switch automatic installs, restore the previous release
+  steak-dsh --version | --help
+
+run/chat/tui options:
+  --model <provider>/<model-id>           model for this run (the id may contain slashes); claude-code/<model>,
+                                          openai-codex/<model> and agy/<model-id> use your own CLI logins (see README)
+  --base-url <url>                        declare a gateway route named <provider> (needs --model, --api, --key-env)
+  --api <name>                            openai-completions | openai-responses | anthropic-messages
+  --key-env <ENV_NAME>                    name of the env var holding the key (never the key itself)
+  --context-window <n>                    context window for the declared model
+  --model local/<id>                      a local model added with steak-pi local add
+  --effort <level>[=<wire>]               reasoning effort; =<wire> when the gateway spells it differently
+  --compat <json object>                  route compatibility switches
+  --permission <preset>                   read-only | workspace-write | danger-full-access (default, no sandbox)
+  --approval-policy <never|ask>           never (default): no prompt. ask: put to you (only tui can answer)
+  --add-dir <abs path>                    extra writable root, repeatable
+  --owned-path <abs path>                 refuse file edits outside these paths, repeatable
+  --no-shell                              disable the shell tools and, unless --verify is given, verify-after-edit
+  --no-subagents                          disable subagent delegation tools (and more_tools)
+  --no-finish-guard                       disable the finish guard for this run
+  --session-id <id>                       continue a session
+  --json                                  dsh NDJSON events on stdout, unchanged (run only)
+  --idle-timeout <sec>                    abort run --json after <sec> seconds with no output (paused while a tool runs);
+                                          also via STEAK_DSH_IDLE_TIMEOUT_SEC. Exits 124 with stalled-stream
+  --patch <file>                          extra overlay, repeatable, applied last
+  --stock                                 skip the Steak DSH bundle (A/B comparisons)
+  --verify <command>                      verify-after-edit command for this run
+  --long                                  preload subagent, fork and working-directory tools
+
+dsh is found via STEAK_DSH_DSH_BIN, else on PATH. User dsh profiles are never modified by run/chat/tui.

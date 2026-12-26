@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.26.0 - 2026-12-26
+
+- **The launcher and terminal UI are now one native program (Clack 0.10.0).** It replaces the JavaScript launcher for macOS and Linux (arm64 and x86_64). The plugins DeepSeek Harness loads stay JavaScript.
+- **`tui` is simpler.** It prints finished output to the normal scrollback and redraws only a status and input line. The full-screen transcript, markdown and diff rendering, themes (`STEAK_DSH_THEME`) and the host transcript file are gone.
+- **Removed: Windows.** There is no native Windows program yet; 0.25.0 stays available for Windows.
+- Removed: updating copies installed with npm (`steak-dsh update` handles installer copies).
+- Added: `steak-dsh <task>` runs a task without the word `run`.
+
 ## 0.25.0 (2026-12-14)
 
 - **Lazy `tool-todo` alongside subagents via `more_tools` (`cordis.patch.yml`, `long.patch.yml`, `plugins/more-tools.js`).** Disables `tool-todo` by default so normal turns pay zero todo schema tokens; `more_tools` enables `tool-todo` together with the delegation tools on demand (and `--long` still preloads all of them).
