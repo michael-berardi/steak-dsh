@@ -44,10 +44,13 @@ cat > "$WORK/build" <<'BUILD'
 set -eu
 own=$(uname -m)
 case "$own" in x86_64) other=aarch64 ;; *) other=x86_64 ;; esac
-apk add -q --no-cache nodejs gcc make musl-dev linux-headers bash zig "qemu-$other"
-cp -r /work/clack /work/src /root/
-make -s -C /root/clack install PREFIX=/usr/local >/tmp/clack.log 2>&1 || { tail -20 /tmp/clack.log; exit 1; }
-mkdir /opt/zig-cc; install -m 755 /work/cc /opt/zig-cc/cc
+if ! command -v clack >/dev/null 2>&1 || ! command -v zig >/dev/null 2>&1; then
+  apk add -q --no-cache gcc make musl-dev linux-headers bash zig "qemu-$other"
+  cp -r /work/clack /root/
+  make -s -C /root/clack install PREFIX=/usr/local >/tmp/clack.log 2>&1 || { tail -20 /tmp/clack.log; exit 1; }
+  mkdir -p /opt/zig-cc; install -m 755 /work/cc /opt/zig-cc/cc
+fi
+cp -r /work/src /root/
 export PATH="/opt/zig-cc:$PATH" CC=/opt/zig-cc/cc
 cd /root/src
 CC=gcc clack test "$PACKAGE"
