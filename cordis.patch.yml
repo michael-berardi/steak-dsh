@@ -49,6 +49,10 @@
     - id: steak-ultracompress
       name: ./plugins/ultracompress.js
       config: {}
+    # Inject mid-turn user prompts on the next step instead of waiting until the whole turn ends.
+    - id: steak-prompt-steer
+      name: ./plugins/prompt-steer.js
+      config: {}
     - id: steak-verify-after-edit
       name: ./plugins/verify-after-edit.js
       config: {}

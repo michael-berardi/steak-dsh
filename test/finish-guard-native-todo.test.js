@@ -28,7 +28,7 @@ const todos = (status) => JSON.stringify({ todos: [{ content: "write the parser"
 test("the native todo_write tool's open item keeps the turn open (the guard reads the harness's own event)", { skip: !dshOnPath }, () => {
   const dir = realpathSync(scratchDir());
   try {
-    const { result, queries } = run(["--model", "claude-code/default", "build the parser"], dir, {
+    const { result, queries } = run(["--long", "--model", "claude-code/default", "build the parser"], dir, {
       FAKE_CLAUDE_MODE: "tool-then-text", FAKE_CLAUDE_TOOL: "todo_write", FAKE_CLAUDE_TOOL_INPUT: todos("pending"), FAKE_CLAUDE_TEXT: "All set.",
     });
     assert.equal(result.status, 0, result.stderr + result.stdout.slice(-400));
@@ -41,7 +41,7 @@ test("the native todo_write tool's open item keeps the turn open (the guard read
 test("a completed native todo list lets the turn end at once", { skip: !dshOnPath }, () => {
   const dir = realpathSync(scratchDir());
   try {
-    const { result, events, queries } = run(["--model", "claude-code/default", "build the parser"], dir, {
+    const { result, events, queries } = run(["--long", "--model", "claude-code/default", "build the parser"], dir, {
       FAKE_CLAUDE_MODE: "tool-then-text", FAKE_CLAUDE_TOOL: "todo_write", FAKE_CLAUDE_TOOL_INPUT: todos("completed"), FAKE_CLAUDE_TEXT: "All set.",
     });
     assert.equal(result.status, 0, result.stderr + result.stdout.slice(-400));
