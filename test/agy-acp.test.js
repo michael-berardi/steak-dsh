@@ -312,7 +312,7 @@ test("dsh integration: a bridged call is executed by the real harness and agy co
   });
   const launcher = join(root, "bin", "steak-dsh");
   const run = await new Promise((resolve) => {
-    const child = spawn(process.execPath, [launcher, "run", "--json", "--model", "agy/gemini-4-neon-high", "say hi"], { cwd: dir, env, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(launcher, ["run", "--json", "--model", "agy/gemini-4-neon-high", "say hi"], { cwd: dir, env, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (chunk) => { stdout += chunk; });

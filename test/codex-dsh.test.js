@@ -164,7 +164,7 @@ test("request: a model id typed by hand that the backend does not list is still 
 
 function run(args, cwd, env) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [launcher, ...args], { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(launcher, [...args], { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (chunk) => { stdout += chunk; });

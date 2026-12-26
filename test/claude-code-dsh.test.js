@@ -13,7 +13,7 @@ before(() => warmFake());
 
 function run(args, dir, fakeEnv) {
   const log = join(dir, "fake.log");
-  const result = spawnSync(process.execPath, [launcher, "run", "--json", ...args], {
+  const result = spawnSync(launcher, ["run", "--json", ...args], {
     cwd: dir,
     encoding: "utf8",
     timeout: 120_000,
