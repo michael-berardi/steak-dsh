@@ -27,7 +27,7 @@ Overrides: `STEAK_DSH_HOME`, `STEAK_DSH_BIN_DIR`,
 To remove it, delete the install directory, its command shims and `~/.cache/steak-dsh`, then run
 `dsh plugin --profile headless remove steak-dsh` if you added the profile bundle.
 
-To build from a checkout, with Clack 0.10.0 and a supported dsh installed: `clack build --release --strict .`, then run `bin/steak-dsh`.
+To build from a checkout, with Clack 0.10.7 and a supported dsh installed: `clack build --release --strict .`, then run `bin/steak-dsh`.
 
 ## Use
 

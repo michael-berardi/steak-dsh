@@ -33,9 +33,21 @@ for entry in "$@"; do
   [ -e "$stage/$entry" ] || { echo "build-release: $entry is in the package.json files list but missing from HEAD" >&2; exit 1; }
 done
 # The native programs.
+CLACK="${CLACK_BIN:-$(command -v clack)}"
+export MACOSX_DEPLOYMENT_TARGET=14.0 CLACK_CACHE_DIR="${CLACK_CACHE_DIR:-/tmp/clack-cache-steak-dsh}"
+SIGN_ID=""
+if [ "$(uname -s)" = Darwin ] && [ "${ALLOW_UNSIGNED:-}" != 1 ]; then
+  SIGN_ID="${CODESIGN_IDENTITY:-$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -n 1)}"
+  [ -n "$SIGN_ID" ] || { echo "build-release: no Developer ID Application identity in the keychain; set CODESIGN_IDENTITY" >&2; exit 1; }
+fi
 for pair in arm64:aarch64-apple-darwin x86_64:x86_64-apple-darwin; do
   dir="$stage/bin/native/darwin-${pair%%:*}"; mkdir -p "$dir"
-  clack build --release --strict --target "${pair#*:}" -o "$dir/steak-dsh" .
+  "$CLACK" build --release --strict --strip --target "${pair#*:}" -o "$dir/steak-dsh" .
+  if [ -n "$SIGN_ID" ]; then
+    codesign --force --options runtime --timestamp --identifier steak-dsh --sign "$SIGN_ID" "$dir/steak-dsh"
+    codesign --verify --strict "$dir/steak-dsh"
+  fi
+  if strings -a "$dir/steak-dsh" | grep -qF "$HOME"; then echo "build-release: $dir/steak-dsh contains $HOME" >&2; exit 1; fi
 done
 sh scripts/build-linux.sh "$stage.linux"
 for arch in arm64 x86_64; do

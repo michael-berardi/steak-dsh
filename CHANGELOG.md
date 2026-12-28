@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.26.1 - 2026-12-28
+
+- Rebuilt the native launcher and terminal UI on Clack 0.10.7. macOS release binaries target macOS 14+, are stripped, and are signed with a Developer ID.
+- Linux release builds and compatibility tests use Linack on macOS when installed, with Docker as fallback.
+
 ## 0.26.0 - 2026-12-26
 
 - **The launcher and terminal UI are now one native program (Clack 0.10.0).** It replaces the JavaScript launcher for macOS and Linux (arm64 and x86_64). The plugins DeepSeek Harness loads stay JavaScript.
