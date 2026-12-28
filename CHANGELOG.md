@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.26.2 - 2026-12-28
+
+- Rebuilt the native launcher and terminal UI on Clack 0.10.10. The commands work as before.
+
 ## 0.26.1 - 2026-12-28
 
 - Rebuilt the native launcher and terminal UI on Clack 0.10.7. macOS release binaries target macOS 14+, are stripped, and are signed with a Developer ID.
