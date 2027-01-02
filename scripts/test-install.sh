@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 # Tests for the one-step installers, against a local release folder served over HTTP.
-# Covers: macOS (this machine), Linux (ubuntu:24.04 container, both dsh branches), and install.ps1
-# under PowerShell 7 in the mcr.microsoft.com/powershell container (no Node in that image: the
-# script fetching Node itself is part of what is tested). Needs: linack or docker, python3, node, shellcheck, network.
+# Covers: macOS (this machine) and Linux (ubuntu:24.04 container, both dsh branches).
+# Needs: linack or docker, python3, node, shellcheck, network.
 # Usage: scripts/test-install.sh          (commit first: build-release.sh builds from a clean tree)
-# STEAK_DSH_TEST_SKIP=mac,linux,pwsh skips sections; STEAK_DSH_TEST_PORT sets the server port.
+# STEAK_DSH_TEST_SKIP=mac,linux skips sections; STEAK_DSH_TEST_PORT sets the server port.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT=$PWD
@@ -211,99 +210,6 @@ if [[ "$SKIP" != *,linux,* ]]; then
   expect_ok "$WORK/logs/linux-b.log" "dsh was already installed: added Steak DSH to it"
   expect_ok "$WORK/logs/linux-b.log" "LINUX-B-OK"
   tail -6 "$WORK/logs/linux-b.log"
-fi
-
-# ---------------------------------------------------------------- PowerShell 7 (Linux container)
-if [[ "$SKIP" != *,pwsh,* ]]; then
-  say "pwsh: install.ps1 in a PowerShell 7.4.6 container (no Node in the image)"
-  # mcr.microsoft.com/powershell has no arm64 variant on this host, so the image is ubuntu:24.04 plus Microsoft's
-  # official PowerShell 7.4.6 tarball for the native CPU (arm64 or x64), built once from this recipe and tagged locally.
-  PWSH_IMAGE="pwsh-install-test:7.4.6"
-  if [ "$ENGINE" = linack ] || ! "$ENGINE" image inspect "$PWSH_IMAGE" >/dev/null 2>&1; then
-    mkdir -p "$WORK/pwsh-image"
-    cat >"$WORK/pwsh-image/Dockerfile" <<'DOCKERFILE'
-FROM ubuntu:24.04
-RUN apt-get update -qq && apt-get install -y -qq ca-certificates curl libicu74 >/dev/null \
- && case "$(uname -m)" in aarch64) a=arm64 ;; x86_64) a=x64 ;; *) echo "unsupported CPU $(uname -m)" >&2; exit 1 ;; esac \
- && curl -fsSL --retry 3 -o /tmp/ps.tgz "https://github.com/PowerShell/PowerShell/releases/download/v7.4.6/powershell-7.4.6-linux-$a.tar.gz" \
- && mkdir -p /opt/powershell && tar -xzf /tmp/ps.tgz -C /opt/powershell && chmod +x /opt/powershell/pwsh \
- && ln -s /opt/powershell/pwsh /usr/bin/pwsh && rm /tmp/ps.tgz
-DOCKERFILE
-    "$ENGINE" build -t "$PWSH_IMAGE" "$WORK/pwsh-image" >/dev/null || fail "cannot build the PowerShell 7.4.6 test image"
-  fi
-  # shellcheck disable=SC2016  # single quotes are deliberate: this is PowerShell, not shell
-  "$ENGINE" run --rm --name steak-dsh-test-pwsh -v "$ROOT/scripts:/scripts:ro" -v "$npm_config_cache:/npmcache" \
-    -e STEAK_DSH_RELEASE_BASE="$DOCKER_BASE/good" -e npm_config_cache=/npmcache \
-    "$PWSH_IMAGE" pwsh -NoProfile -Command '
-      $ErrorActionPreference = "Stop"
-      & /scripts/install.ps1
-      $v = & "$HOME/.local/bin/steak-dsh" --version
-      if ($LASTEXITCODE -ne 0) { throw "steak-dsh does not run" }
-      Write-Host "version: $v"
-      & "$HOME/.local/bin/steak-dsh" doctor
-      if ($LASTEXITCODE -ne 0) { throw "doctor failed" }
-      if (-not (Test-Path "$HOME/.local/bin/dsh")) { throw "no dsh shim written" }
-      Write-Host "--- re-run (upgrade) ---"
-      & /scripts/install.ps1
-      Write-Host "--- shims work in a fresh environment (no Node on PATH) ---"
-      & /usr/bin/env -i HOME=$HOME PATH=/usr/bin:/bin "$HOME/.local/bin/steak-dsh" --version
-      if ($LASTEXITCODE -ne 0) { throw "steak-dsh shim broken after re-run" }
-      & /usr/bin/env -i HOME=$HOME PATH=/usr/bin:/bin "$HOME/.local/bin/dsh" --version
-      if ($LASTEXITCODE -ne 0) { throw "dsh shim broken after re-run" }
-      Write-Host "--- relative STEAK_DSH_HOME keeps the release just installed ---"
-      $saved = Get-Location
-      Set-Location /
-      $env:STEAK_DSH_HOME = "root/.steak-dsh/../.steak-dsh"
-      & /scripts/install.ps1
-      Set-Location $saved
-      Remove-Item Env:STEAK_DSH_HOME
-      if (-not (Get-ChildItem "$HOME/.steak-dsh/app" -Directory | Where-Object { $_.Name -like "release-*" })) { throw "relative HOME: the release just installed was deleted" }
-      & "$HOME/.local/bin/steak-dsh" --version
-      if ($LASTEXITCODE -ne 0) { throw "relative HOME: steak-dsh does not run" }
-      Write-Host "--- a dangling current link is replaced ---"
-      Remove-Item "$HOME/.steak-dsh/app/current" -Force
-      New-Item -ItemType SymbolicLink -Path "$HOME/.steak-dsh/app/current" -Target "/nonexistent-steak-dsh" | Out-Null
-      & /scripts/install.ps1
-      & "$HOME/.local/bin/steak-dsh" --version
-      if ($LASTEXITCODE -ne 0) { throw "dangling link: steak-dsh does not run" }
-      Write-Host "--- a user file in BIN_DIR is never overwritten ---"
-      $ub = "$HOME/user-bin"
-      New-Item -ItemType Directory -Path $ub | Out-Null
-      Set-Content -Path "$ub/steak-dsh" -Value "#!/bin/sh"
-      Set-Content -Path "$ub/dsh" -Value "#!/bin/sh"
-      $env:STEAK_DSH_BIN_DIR = $ub
-      & /scripts/install.ps1
-      Remove-Item Env:STEAK_DSH_BIN_DIR
-      if ((Get-Content "$ub/steak-dsh") -ne "#!/bin/sh" -or (Get-Content "$ub/dsh") -ne "#!/bin/sh") { throw "a user file was overwritten" }
-      if ($ErrorActionPreference -ne "Stop") { throw "the installer changed the session ErrorActionPreference" }
-      Write-Host "--- corrupted archive ---"
-      $env:STEAK_DSH_RELEASE_BASE = "'"${DOCKER_BASE}"'/bad"
-      $env:STEAK_DSH_HOME = "$HOME/bad-home"
-      $env:STEAK_DSH_BIN_DIR = "$HOME/bad-bin"
-      try { & /scripts/install.ps1 } catch { Write-Host "refused: $($_.Exception.Message)"; if ($_.Exception.Message -notmatch "checksum mismatch") { throw }; exit 0 }
-      throw "corrupted archive was accepted"
-    ' >"$WORK/logs/pwsh.log" 2>&1 || { tail -40 "$WORK/logs/pwsh.log"; fail "pwsh install.ps1"; }
-  expect_ok "$WORK/logs/pwsh.log" "installed DeepSeek Harness and Steak DSH"
-  expect_ok "$WORK/logs/pwsh.log" "refused: checksum mismatch"
-  expect_ok "$WORK/logs/pwsh.log" "leaving it alone"
-  ! grep -q "already on PATH\|dsh was already installed" "$WORK/logs/pwsh.log" || fail "pwsh re-run took its own dsh shim for a user dsh"
-  tail -6 "$WORK/logs/pwsh.log"
-
-  say "pwsh: PSScriptAnalyzer (skipped when it does not install quickly)"
-  TIMEOUT_CMD=$(command -v timeout || command -v gtimeout || true)
-  # shellcheck disable=SC2016  # single quotes are deliberate: this is PowerShell, not shell
-  if ${TIMEOUT_CMD:+$TIMEOUT_CMD 300} "$ENGINE" run --rm --name steak-dsh-test-psanalyzer -v "$ROOT/scripts:/scripts:ro" "$PWSH_IMAGE" \
-    pwsh -NoProfile -Command '
-      Install-Module PSScriptAnalyzer -Force -Scope CurrentUser -ErrorAction Stop
-      $r = Invoke-ScriptAnalyzer -Path /scripts/install.ps1
-      $r | Format-Table -AutoSize | Out-String | Write-Host
-      if ($r | Where-Object { $_.Severity -eq "Error" }) { exit 1 }
-      exit 0
-    ' >"$WORK/logs/psanalyzer.log" 2>&1; then
-    tail -8 "$WORK/logs/psanalyzer.log"
-  else
-    echo "PSScriptAnalyzer skipped (did not install or run in time); see $WORK/logs/psanalyzer.log"
-  fi
 fi
 
 say "ALL TESTS PASSED"

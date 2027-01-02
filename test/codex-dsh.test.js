@@ -64,8 +64,11 @@ test("request: one Responses request in the subscription wire format, with the l
   assert.equal(body.model, "row-a");
   assert.equal(body.store, false);
   assert.equal(body.stream, true);
-  assert.equal(body.instructions, "be brief");
-  assert.deepEqual(body.input, [{ role: "user", content: [{ type: "input_text", text: "hi" }] }]);
+  // The harness's pi-ai sends the system prompt as top-level instructions, or from 1.12 as a leading developer item.
+  const [first, ...rest] = body.input;
+  const prompt = first.role === "developer" ? first.content : body.instructions;
+  assert.equal(prompt, "be brief");
+  assert.deepEqual(first.role === "developer" ? rest : body.input, [{ role: "user", content: [{ type: "input_text", text: "hi" }] }]);
   assert.deepEqual(body.reasoning, { effort: "high", summary: "auto" });
   assertRouting(fake.seen.requests[0], "sess-1");
 });

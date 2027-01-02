@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.26.7 - 2027-01-02
+
+- Rebuilt the native launcher and terminal UI on Clack 0.12.0. The commands work as before.
+
 ## 0.26.6 - 2027-01-02
 
 - Rebuilt the native launcher and terminal UI on Clack 0.11.0. The commands work as before.

@@ -5,7 +5,7 @@ Issues and focused pull requests are welcome.
 ```sh
 git clone https://github.com/michael-berardi/steak-dsh.git
 cd steak-dsh
-clack test .                  # the launcher (Clack 0.11.0)
+clack test .                  # the launcher (Clack 0.12.0)
 node scripts/run-tests.mjs    # the plugins dsh loads
 python3 benchmarks/selftest.py     # every benchmark task: check fails untouched, passes on the reference solution
 ```
