@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.26.6 - 2027-01-02
+
+- Rebuilt the native launcher and terminal UI on Clack 0.11.0. The commands work as before.
+
 ## 0.26.5 - 2027-01-01
 
 - Rebuilt the native launcher and terminal UI on Clack 0.10.13 (fixing borrowed-view use-after-free in `splitn`/`rsplitn` and view-returning calls). The commands work as before.
